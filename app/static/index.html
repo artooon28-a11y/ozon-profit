@@ -62,6 +62,13 @@
   .gains li { display: flex; gap: 8px; align-items: baseline; }
   .gains li::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); transform: translateY(-1px); }
   .faq { display: grid; gap: 14px; max-width: 75ch; }
+  .linkbtn { justify-self: start; background: none; border: 0; padding: 0; margin-top: 4px; font: inherit; font-size: 13px; color: var(--accent); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+  .adsp { background: var(--panel); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: var(--r); padding: 18px 20px; display: grid; gap: 12px; }
+  .adsp-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .adsp-h .linkbtn { margin: 0; font-size: 14px; }
+  .adsp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px; }
+  .adsp-grid label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  .adsp-grid input { font: inherit; font-size: 15px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; text-align: right; min-width: 0; }
   .share { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; display: grid; gap: 12px; }
   .share h2 { font-family: var(--f-display); font-weight: 500; font-size: 19px; }
   .share .sub { margin-top: 4px; }
@@ -378,8 +385,19 @@
     <div class="kpi"><span class="l">Ozon перечислит</span><span class="v" data-k="payout">—</span><span class="s" data-k="realization"></span></div>
     <div class="kpi"><span class="l">Налог</span><span class="v" data-k="tax">—</span><span class="s" data-k="taxnote"></span></div>
     <div class="kpi" id="vatKpi" hidden><span class="l">НДС к уплате</span><span class="v" data-k="vat">—</span><span class="s" data-k="vatnote"></span></div>
+    <div class="kpi"><span class="l">Реклама</span><span class="v" data-k="ads">—</span><span class="s" data-k="adsnote"></span><button type="button" class="linkbtn" id="adsOpen" aria-expanded="false" aria-controls="adsPanel">+ реклама вне отчёта</button></div>
     <div class="kpi"><span class="l">Себестоимость проданного</span><span class="v" data-k="cost">—</span><span class="s" data-k="costnote"></span></div>
     <div class="kpi"><span class="l">Выкуп</span><span class="v" data-k="buyout">—</span><span class="s" data-k="buyoutnote"></span></div>
+  </section>
+
+  <section class="adsp" id="adsPanel" hidden aria-labelledby="ads-title">
+    <div class="adsp-h">
+      <h2 id="ads-title">Реклама вне отчёта Ozon</h2>
+      <button type="button" class="linkbtn" id="adsClose">Готово</button>
+    </div>
+    <p class="sub">Внесите то, чего нет в отчёте о начислениях: пополнения рекламного кабинета Ozon картой или по счёту (трафареты, вывод в топ, оплата за клик), внешнюю рекламу, блогеров. Рекламу, которую Ozon списывает с баланса продавца, вносить не нужно: она уже есть в отчёте и видна в карточке «Реклама» как «из отчёта».</p>
+    <div class="adsp-grid" id="adsMonths"></div>
+    <p class="sub">Укажите сумму за весь месяц: она распределится по дням месяца, а по товарам — пропорционально их продажам. Суммы хранятся только в этом браузере.</p>
   </section>
 
   <section class="card" id="ledger">
@@ -426,7 +444,7 @@
     </div>
     <div>
       <h3>Что входит в расчёт</h3>
-      <p>Чистая прибыль = цена продажи − комиссия Ozon − логистика − обратная логистика невыкупов − услуги приёма и доставки − эквайринг − штрафы − налог − себестоимость. Калькулятор собирает все строки отчёта по каждому заказу и раскладывает их по товарам.</p>
+      <p>Чистая прибыль = цена продажи − комиссия Ozon − логистика − обратная логистика невыкупов − услуги приёма и доставки − эквайринг − реклама − штрафы − налог − себестоимость. Калькулятор собирает все строки отчёта по каждому заказу и раскладывает их по товарам.</p>
     </div>
     <div>
       <h3>Что такое прибыль с учётом выкупа</h3>
@@ -706,6 +724,7 @@ const S = {
   tax: store.get('ozp.tax', '0.04'),
   taxCustom: store.get('ozp.taxCustom', 4),
   vat: store.get('ozp.vat', '0'),
+  adsManual: store.get('ozp.adsManual', {}),   // {'2026-10': 15000} — ad spend outside the accruals report
   from: null, to: null, minDate: null, maxDate: null,
   open: new Set(),
 };
@@ -758,7 +777,8 @@ const HINTS = {
     'Возвращённые товары из суммы вычтены, невыкупы в неё не входят. Скидки, которые Ozon оплачивает сам, сюда не попадают: считается ваша цена, а не цена для покупателя.',
     'Под суммой — сколько штук продано.']],
   profit: ['Чистая прибыль с учётом возвратов', [
-    'Сколько осталось у вас с товара за период: сумма продаж − комиссия Ozon − логистика, обработка и эквайринг − налог (и НДС, если выбран) − себестоимость.',
+    'Сколько осталось у вас с товара за период: сумма продаж − комиссия Ozon − логистика, обработка и эквайринг − реклама − налог (и НДС, если выбран) − себестоимость.',
+    'Реклама, привязанная к товару, вычитается из него. Общая реклама — из отчёта без привязки к товару и та, что вы внесли вручную, — делится между товарами пропорционально продажам.',
     'Вычтены и потери на невыкупах и возвратах: Ozon берёт деньги за доставку туда и обратно, хотя продажи не было. Сюда же попадает уже списанная логистика заказов в пути.',
     'Маржа — прибыль, делённая на сумму продаж.']],
 };
@@ -909,12 +929,49 @@ function renderTrend(all, rows) {
   box.appendChild(svg);
 }
 
+// ===== ad spend outside the report: entered per month, spread evenly over the month's days =====
+const monthDays = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
+function manualAdRows() {
+  if (!S.minDate || !S.maxDate) return [];
+  const out = [];
+  for (let d = S.minDate; d <= S.maxDate; d = shift(d, -1)) {
+    const amt = +S.adsManual[d.slice(0, 7)] || 0; if (amt <= 0) continue;
+    const v = OZ.r2(-amt / monthDays(d.slice(0, 7)));
+    out.push({ posting: 'ads-' + d, article: '-', name: 'Реклама вне отчёта', date: d, status: 'Реклама', manual: true, qty: 0,
+      realization: 0, fees: v, commission: 0, logistics: 0, return_logistics: 0, acquiring: 0, services: 0, ads: v, fines: 0, payout: v });
+  }
+  return out;
+}
+const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+function renderAdsPanel() {
+  const box = document.getElementById('adsMonths'); if (!box || document.getElementById('adsPanel').hidden) return;
+  if (box.contains(document.activeElement)) return; // don't rebuild under the cursor
+  box.replaceChildren();
+  if (!S.minDate) { box.appendChild(el('p', 'sub', 'Сначала загрузите отчёт.')); return; }
+  const months = []; for (let d = S.minDate.slice(0, 7) + '-01'; d.slice(0, 7) <= S.maxDate.slice(0, 7); d = shift(d, -monthDays(d.slice(0, 7)))) months.push(d.slice(0, 7));
+  months.reverse().forEach((ym) => {
+    const lb = el('label'); lb.appendChild(el('span', '', `${MONTHS[+ym.slice(5) - 1]} ${ym.slice(0, 4)}, ₽`));
+    const inp = el('input'); inp.type = 'number'; inp.min = '0'; inp.step = '100'; inp.inputMode = 'decimal'; inp.placeholder = '0'; inp.dataset.month = ym;
+    if (S.adsManual[ym]) inp.value = S.adsManual[ym];
+    lb.appendChild(inp); box.appendChild(lb);
+  });
+}
+document.getElementById('adsMonths').addEventListener('input', (e) => {
+  const inp = e.target.closest('input[data-month]'); if (!inp) return;
+  const v = +inp.value; if (v > 0) S.adsManual[inp.dataset.month] = v; else delete S.adsManual[inp.dataset.month];
+  store.set('ozp.adsManual', S.adsManual); render();
+});
+const adsPanel = document.getElementById('adsPanel'), adsOpen = document.getElementById('adsOpen');
+const toggleAds = (show) => { adsPanel.hidden = !show; adsOpen.setAttribute('aria-expanded', String(show)); if (show) { renderAdsPanel(); adsPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } };
+adsOpen.addEventListener('click', () => toggleAds(adsPanel.hidden));
+document.getElementById('adsClose').addEventListener('click', () => toggleAds(false));
+
 let trendW = 0;
 addEventListener('resize', () => { const w = document.getElementById('trend').clientWidth; if (Math.abs(w - trendW) > 8 && S.postings) { trendW = w; render(); } });
 
 function render() {
   hideTip();
-  const all = OZ.withProfit(S.postings, costMap(), taxRate());
+  const all = OZ.withProfit(S.postings.concat(manualAdRows()), costMap(), taxRate());
   const rows = all.filter((p) => (!S.from || p.date >= S.from) && (!S.to || p.date <= S.to));
   // controls
   document.getElementById('demo').hidden = !S.demo;
@@ -935,7 +992,12 @@ function render() {
   hp.textContent = fRub0.format(T.profit); hp.classList.toggle('neg', T.profit < 0);
   document.getElementById('heroMargin').textContent = T.realization > 0 ? `${fPct1.format(T.profit / T.realization)} от продаж на ${fRub0.format(T.realization)}` : '';
   renderTrend(all, rows);
-  set('payout', fRub0.format(T.payout)); set('realization', `${T.sales} продаж за период`);
+  const manualAds = -rows.filter((p) => p.manual).reduce((t, p) => t + p.ads, 0);
+  const adsAll = -rows.reduce((t, p) => t + (p.ads || 0), 0);
+  set('payout', fRub0.format(T.payout + manualAds)); set('realization', `${T.sales} продаж за период`);
+  set('ads', fRub0.format(Math.abs(adsAll) < 0.5 ? 0 : adsAll));
+  set('adsnote', adsAll > 0.5 ? [adsAll - manualAds > 0.5 ? `из отчёта ${fRub0.format(adsAll - manualAds)}` : '', manualAds > 0.5 ? `вне отчёта ${fRub0.format(manualAds)}` : '', T.realization > 0 ? `ДРР ${fPct1.format(adsAll / T.realization)}` : ''].filter(Boolean).join(' · ') : 'в отчёте рекламы нет');
+  renderAdsPanel();
   const TC = taxRate();
   set('tax', fRub0.format(T.tax)); set('cost', fRub0.format(T.cost));
   set('taxnote', TC.base === 'profit' ? (T.tax < T.realization * 0.01 ? `за год не меньше 1% доходов (${fRub0.format(T.realization * 0.01)} за период)` : `${fPct.format(TC.rate)} от доходов минус расходы`) : '');
@@ -947,6 +1009,19 @@ function render() {
   tbody.replaceChildren();
   const prods = OZ.products(rows, S.names);
   if (!prods.length) { const tr = el('tr'); const td = el('td', 'muted', 'За этот период заказов нет.'); td.colSpan = 6; tr.appendChild(td); tbody.appendChild(tr); return; }
+  // ads not tied to a product (manual and seller-level ones from the report) go to products in proportion to sales
+  const TCa = taxRate(); const shield = TCa.base === 'profit' ? TCa.rate : 0;
+  const pool = rows.filter((p) => p.article === '-' && (p.ads || 0) < 0)
+    .map((p) => ({ date: p.date, profit: p.manual ? p.profit : p.ads * (1 - shield), ads: p.ads, status: 'Реклама' }));
+  const revOf = (r) => r.list.reduce((t, p) => t + Math.max(0, p.realization), 0);
+  const revTotal = prods.reduce((t, r) => t + revOf(r), 0);
+  prods.forEach((r) => {
+    const share = revTotal > 0 ? revOf(r) / revTotal : 0;
+    r.adRows = share ? pool.map((x) => ({ date: x.date, profit: x.profit * share, ads: x.ads * share, status: 'Реклама' })) : [];
+    r.total = OZ.r2(r.total + r.adRows.reduce((t, x) => t + x.profit, 0));
+    r.adsSum = r.list.reduce((t, p) => t + (p.ads || 0), 0) + r.adRows.reduce((t, x) => t + x.ads, 0);
+  });
+  prods.sort((x, y) => y.total - x.total);
   prods.forEach((r) => {
     const L = r.last; const per = (k) => (L ? OZ.r2(L[k] / L.qty) : null);
     const tr = el('tr', 'prod' + (S.open.has(r.article) ? ' open' : '')); tr.dataset.article = r.article;
@@ -972,8 +1047,9 @@ function render() {
     if (Math.abs(lossSum) >= 1) ps.appendChild(el('span', 'sub', `в т. ч. невыкупы и возвраты ${fRub0.format(lossSum)}`));
     if (Math.abs(transit) >= 1) ps.appendChild(el('span', 'sub', `в т. ч. логистика заказов в пути ${fRub0.format(transit)}`));
     if (Math.abs(other) >= 1) ps.appendChild(el('span', 'sub', `в т. ч. утилизация и прочее ${fRub0.format(other)}`));
+    if (Math.abs(r.adsSum) >= 1) ps.appendChild(el('span', 'sub', `в т. ч. реклама ${fRub0.format(r.adsSum)}`));
     pt.appendChild(ps); tr.appendChild(pt);
-    const sp = el('td', 'c'); sp.appendChild(spark(r.list)); tr.appendChild(sp);
+    const sp = el('td', 'c'); sp.appendChild(spark(r.list.concat(r.adRows))); tr.appendChild(sp);
     const bt = el('td'); const bs = el('div', 'stack');
     bs.appendChild(el('b', '', r.buyout == null ? '—' : fPct.format(r.buyout))); bs.appendChild(el('span', 'sub', `${r.sales} из ${r.sales + r.lost}`));
     bt.appendChild(bs); tr.appendChild(bt);
