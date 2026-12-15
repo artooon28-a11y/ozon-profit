@@ -69,6 +69,17 @@
   .adsp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px; }
   .adsp-grid label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
   .adsp-grid input { font: inherit; font-size: 15px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; text-align: right; min-width: 0; }
+  .fbk { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; display: grid; gap: 12px; }
+  .fbk h2 { font-family: var(--f-display); font-weight: 500; font-size: 19px; }
+  .fbk .sub { margin-top: 4px; }
+  .fbk form { display: grid; gap: 10px; }
+  .fbk textarea { font: inherit; font-size: 15px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; resize: vertical; min-height: 78px; width: 100%; box-sizing: border-box; }
+  .fbk textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .fbk-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .fbk .cta { border: 0; cursor: pointer; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 500; border-radius: 8px; padding: 9px 18px; }
+  .fbk .cta[disabled] { opacity: .6; cursor: default; }
+  .fbk .ok { color: var(--pos); } .fbk .bad { color: var(--neg); }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
   .share { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; display: grid; gap: 12px; }
   .share h2 { font-family: var(--f-display); font-weight: 500; font-size: 19px; }
   .share .sub { margin-top: 4px; }
@@ -420,6 +431,21 @@
   </section>
 
 
+  <section class="fbk" id="feedback" aria-labelledby="fbk-title">
+    <div>
+      <h2 id="fbk-title">Чего не хватает в сервисе?</h2>
+      <p class="sub">Напишите идею или что неудобно — сообщение придёт напрямую автору. Анонимно: имя, почта и адрес не нужны и не сохраняются.</p>
+    </div>
+    <form id="fbForm" novalidate>
+      <textarea id="fbText" maxlength="2000" rows="3" placeholder="Например: хочу видеть прибыль по месяцам, добавьте учёт упаковки…" aria-label="Ваше предложение"></textarea>
+      <input type="text" id="fbWeb" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp">
+      <div class="fbk-row">
+        <button type="submit" class="cta" id="fbBtn">Отправить анонимно</button>
+        <span class="sub" id="fbMsg" role="status"></span>
+      </div>
+    </form>
+  </section>
+
   <section class="share" id="share" aria-labelledby="share-title">
     <div>
       <h2 id="share-title">Поделитесь с другими селлерами</h2>
@@ -463,7 +489,7 @@
     </div>
     <p>Как считается: «Ozon перечислит» — сумма всех строк отчёта. Налог считается по выбранной системе: от цены продажи или, для УСН «Доходы минус расходы», от разницы доходов и расходов. Себестоимость вычитается только у выкупленных заказов. Невыкуп — заказ с обратной логистикой без продажи; «в пути» — заказ, по которому пока списан только эквайринг или доставка.</p>
     <p>Неофициальный инструмент, не связан с Ozon. Расчёт ориентировочный и не заменяет бухгалтерию.</p>
-    <p class="legal"><a href="/privacy">Политика обработки персональных данных</a><a href="/consent">Согласие на обработку данных</a><a href="/terms">Пользовательское соглашение</a></p>
+    <p class="legal"><a href="#feedback">Предложить улучшение</a><a href="/privacy">Политика обработки персональных данных</a><a href="/consent">Согласие на обработку данных</a><a href="/terms">Пользовательское соглашение</a></p>
   </footer>
 </div>
 
@@ -1243,6 +1269,25 @@ if (API_TOKEN) {
         say(await copy() ? 'Ссылка скопирована: seller-profit.online' : 'Скопируйте адрес: seller-profit.online');
       }
     });
+  });
+})();
+
+// ===== anonymous suggestions =====
+(() => {
+  const f = document.getElementById('fbForm'), ta = document.getElementById('fbText'), btn = document.getElementById('fbBtn'), msg = document.getElementById('fbMsg');
+  const say = (t, cls) => { msg.textContent = t; msg.className = 'sub ' + (cls || ''); };
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = ta.value.trim();
+    if (text.length < 3) { say('Напишите хотя бы пару слов.', 'bad'); ta.focus(); return; }
+    btn.disabled = true; say('Отправляю…');
+    try {
+      const mode = API_TOKEN ? 'api' : (S.demo ? 'demo' : 'file');
+      const r = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, mode, website: document.getElementById('fbWeb').value }) });
+      if (r.ok) { ta.value = ''; say('Спасибо! Сообщение отправлено.', 'ok'); }
+      else { const j = await r.json().catch(() => ({})); say(typeof j.detail === 'string' ? j.detail : 'Не получилось отправить. Попробуйте ещё раз чуть позже.', 'bad'); }
+    } catch { say('Нет связи с сервером. Попробуйте ещё раз.', 'bad'); }
+    btn.disabled = false;
   });
 })();
 

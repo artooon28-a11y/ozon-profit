@@ -115,7 +115,8 @@ def page() -> HTMLResponse:
 # Only daily totals are stored. A visitor is recognised within one day by a hash of IP + browser with a random salt
 # that lives only in memory and changes every day, so nothing stored can be traced back to a person.
 BOT_RE = ("bot", "crawl", "spider", "slurp", "preview", "headless", "curl", "wget", "python", "monitor")
-EVENTS = {"home", "dashboard", "file", "api_connect", "share_vk", "share_tg", "share_wa", "share_ig", "share_copy"}
+MSK = dt.timezone(dt.timedelta(hours=3), 'MSK')  # the server container runs in UTC; show Moscow time
+EVENTS = {"home", "dashboard", "file", "api_connect", "feedback", "share_vk", "share_tg", "share_wa", "share_ig", "share_copy"}
 _seen: dict[str, set] = {}
 _salt: dict[str, bytes] = {}
 
@@ -132,7 +133,7 @@ def count(event: str, request: Request | None = None) -> None:
     ua = (request.headers.get("user-agent", "") if request else "").lower()
     if request is not None and (not ua or any(b in ua for b in BOT_RE)):
         return
-    day = dt.date.today().isoformat()
+    day = dt.datetime.now(MSK).date().isoformat()
     for d in list(_seen):  # forget previous days completely
         if d != day:
             _seen.pop(d, None); _salt.pop(d, None)
@@ -181,18 +182,66 @@ def event(body: EventIn, request: Request):
         count(body.name, request)
 
 
+# ---------- anonymous suggestions ----------
+# Stored: text, time and which mode the visitor was in. No name, e-mail, IP or browser data.
+_fb_hits: dict[str, deque] = defaultdict(deque)
+
+
+class FeedbackIn(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    mode: str = Field(default="", max_length=10)
+    website: str = Field(default="", max_length=200)  # honeypot: people never fill it
+
+
+@app.post("/api/feedback", status_code=204)
+def feedback(body: FeedbackIn, request: Request):
+    text = body.text.strip()
+    if body.website or len(text) < 3:
+        return  # bots and empty messages: pretend success
+    ip = request.client.host if request.client else "?"
+    q = _fb_hits[ip]; now = time.time()
+    while q and now - q[0] > 3600:
+        q.popleft()
+    if len(q) >= 5:
+        raise HTTPException(429, "Вы уже отправили несколько сообщений. Попробуйте через час.")
+    q.append(now)
+    mode = body.mode if body.mode in ("demo", "file", "api") else ""
+    with db() as con:
+        con.execute("CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, at REAL, text TEXT, mode TEXT)")
+        con.execute("INSERT INTO feedback (at, text, mode) VALUES (?,?,?)", (now, text[:2000], mode))
+    count("feedback")
+
+
+@app.post("/stats/{key}/feedback/{fid}/delete")
+def feedback_delete(key: str, fid: int):
+    if not secrets.compare_digest(key, stats_key()):
+        raise HTTPException(404, "Not Found")
+    with db() as con:
+        con.execute("CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, at REAL, text TEXT, mode TEXT)")
+        con.execute("DELETE FROM feedback WHERE id = ?", (fid,))
+    return HTMLResponse('<meta http-equiv="refresh" content="0; url=../../../%s#feedback">' % key)
+
+
 @app.get("/stats/{key}", response_class=HTMLResponse)
 def stats(key: str):
     if not secrets.compare_digest(key, stats_key()):
         raise HTTPException(404, "Not Found")
-    since = (dt.date.today() - dt.timedelta(days=59)).isoformat()
+    since = (dt.datetime.now(MSK).date() - dt.timedelta(days=59)).isoformat()
     with stats_db() as con:
         rows = con.execute("SELECT day, event, hits, uniq FROM stats WHERE day >= ? ORDER BY day DESC", (since,)).fetchall()
         active = con.execute("SELECT COUNT(*) FROM connections").fetchone()[0]
+        con.execute("CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, at REAL, text TEXT, mode TEXT)")
+        fbs = con.execute("SELECT id, at, text, mode FROM feedback ORDER BY at DESC LIMIT 200").fetchall()
+    import html as _html
+    modes = {"demo": "смотрел пример", "file": "загрузил файл", "api": "подключён по API"}
+    fb_html = "".join(
+        f"<div class=fb><div class=fbh><span>{dt.datetime.fromtimestamp(at, MSK).strftime('%d.%m.%Y %H:%M')}"
+        f"{' · ' + modes[m] if m in modes else ''}</span><form method=post action='{key}/feedback/{i}/delete' onsubmit=\"return confirm('Удалить это сообщение?')\">"
+        f"<button>Удалить</button></form></div><p>{_html.escape(t)}</p></div>" for i, at, t, m in fbs) or "<p class=m>Пока сообщений нет.</p>"
     by: dict[str, dict] = {}
     for day, ev, hits, uniq in rows:
         by.setdefault(day, {})[ev] = (hits, uniq)
-    cols = [("home", "Посещения главной", True), ("dashboard", "Открытия дашбордов", True), ("file", "Загрузили отчёт", False), ("api_connect", "Подключили API", False), ("share", "Поделились", False)]
+    cols = [("home", "Посещения главной", True), ("dashboard", "Открытия дашбордов", True), ("file", "Загрузили отчёт", False), ("api_connect", "Подключили API", False), ("share", "Поделились", False), ("feedback", "Предложения", False)]
     for d in by.values():  # all share buttons in one column
         sh = [v for k, v in d.items() if k.startswith("share_")]
         if sh:
@@ -214,10 +263,14 @@ body{{margin:0;background:var(--bg);color:var(--fg);font-family:"Golos Text",sys
 .m{{color:var(--muted);font-size:14px;margin:0 0 18px}} .ks{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px}}
 .k{{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:2px}} .k b{{font-family:Unbounded,sans-serif;font-size:24px;font-weight:500;color:var(--accent)}} .k span{{font-size:13px;color:var(--muted)}}
 .s{{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}} table{{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}}
+h2{{font-size:19px;margin:30px 0 10px}} .fb{{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}}
+.fbh{{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--muted)}} .fb p{{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}}
+.fb form{{margin:0}} .fb button{{font:inherit;font-size:13px;background:none;border:0;color:var(--muted);cursor:pointer;text-decoration:underline}}
 th,td{{padding:8px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}} th:first-child,td:first-child{{text-align:left}} th{{font-size:12px;color:var(--muted);font-weight:500}} td span{{color:var(--muted);font-size:13px}}
 </style></head><body><div class="w"><h1>Статистика</h1>
 <p class="m">За последние 60 дней. Сейчас подключено кабинетов по API: <b>{active}</b>. «Чел.» — разные посетители за день: один человек в разные дни считается заново. Боты не считаются.</p>
-<div class="ks">{cards}</div><div class="s"><table><tr><th>День</th>{head}</tr>{body or '<tr><td colspan=6>Пока нет данных</td></tr>'}</table></div></div></body></html>"""
+<div class="ks">{cards}</div><div class="s"><table><tr><th>День</th>{head}</tr>{body or '<tr><td colspan=7>Пока нет данных</td></tr>'}</table></div>
+<h2 id="feedback">Предложения посетителей <span class=m>({len(fbs)})</span></h2>{fb_html}</div></body></html>"""
     return HTMLResponse(html, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer"})
 
 
