@@ -79,6 +79,21 @@
   .fbk .cta { border: 0; cursor: pointer; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 500; border-radius: 8px; padding: 9px 18px; }
   .fbk .cta[disabled] { opacity: .6; cursor: default; }
   .fbk .ok { color: var(--pos); } .fbk .bad { color: var(--neg); }
+  .fbd { border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); color: var(--fg); padding: 22px; width: min(440px, calc(100vw - 32px)); box-sizing: border-box; }
+  .fbd::backdrop { background: rgb(0 0 0 / .6); }
+  .fbd { box-shadow: 0 18px 48px rgb(0 0 0 / .35); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .fbd form { display: grid; gap: 12px; margin: 0; }
+  .fbd h2 { font-family: var(--f-display); font-weight: 500; font-size: 19px; margin: 0; }
+  .fbd .sub { margin: 0; }
+  .fbd input#fbCt { font: inherit; font-size: 15px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+  .fbd input#fbCt:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .fbd .agree { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); line-height: 1.45; }
+  .fbd .agree input { margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--accent); flex: none; }
+  .fbd .agree a { color: var(--accent); }
+  .fbd .bad { color: var(--neg); }
+  .fbd-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .fbd .cta { border: 0; cursor: pointer; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 500; border-radius: 8px; padding: 9px 18px; }
+  .fbd .linkbtn { margin: 0; font-size: 14px; }
   .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
   .share { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; display: grid; gap: 12px; }
   .share h2 { font-family: var(--f-display); font-weight: 500; font-size: 19px; }
@@ -434,7 +449,7 @@
   <section class="fbk" id="feedback" aria-labelledby="fbk-title">
     <div>
       <h2 id="fbk-title">Чего не хватает в сервисе?</h2>
-      <p class="sub">Напишите идею или что неудобно — сообщение придёт напрямую автору. Анонимно: имя, почта и адрес не нужны и не сохраняются.</p>
+      <p class="sub">Напишите идею или что неудобно — сообщение придёт напрямую автору. Анонимно: имя и почта не нужны. Если захотите ответа, после отправки можно оставить контакт.</p>
     </div>
     <form id="fbForm" novalidate>
       <textarea id="fbText" maxlength="2000" rows="3" placeholder="Например: хочу видеть прибыль по месяцам, добавьте учёт упаковки…" aria-label="Ваше предложение"></textarea>
@@ -445,6 +460,20 @@
       </div>
     </form>
   </section>
+
+  <dialog class="fbd" id="fbDialog" aria-labelledby="fbd-title">
+    <form id="fbContact" method="dialog" novalidate>
+      <h2 id="fbd-title">Спасибо! Сообщение отправлено</h2>
+      <p class="sub">Хотите, чтобы я ответил? Оставьте Telegram, почту или телефон. Это необязательно: сообщение уже дошло.</p>
+      <input id="fbCt" maxlength="200" autocomplete="off" placeholder="@ник в Telegram или почта" aria-label="Контакт для ответа">
+      <label class="agree"><input type="checkbox" id="fbCtAgree"> <span>Даю <a href="/consent-contact" target="_blank">согласие на обработку контакта</a> для ответа</span></label>
+      <p class="sub bad" id="fbCtErr" role="alert" hidden></p>
+      <div class="fbd-row">
+        <button type="submit" class="cta" id="fbCtBtn" value="send">Оставить контакт</button>
+        <button type="button" class="linkbtn" id="fbCtSkip">Нет, спасибо</button>
+      </div>
+    </form>
+  </dialog>
 
   <section class="share" id="share" aria-labelledby="share-title">
     <div>
@@ -1274,6 +1303,31 @@ if (API_TOKEN) {
 
 // ===== anonymous suggestions =====
 (() => {
+  const dlg = document.getElementById('fbDialog'), cf = document.getElementById('fbContact'), ct = document.getElementById('fbCt');
+  const agree = document.getElementById('fbCtAgree'), err = document.getElementById('fbCtErr'), cbtn = document.getElementById('fbCtBtn');
+  let cur = null;
+  const showErr = (t) => { err.textContent = t; err.hidden = !t; };
+  window.openContact = (id, token) => {
+    cur = { id, token }; ct.value = ''; agree.checked = false; showErr('');
+    if (typeof dlg.showModal === 'function') { dlg.showModal(); ct.focus(); }
+  };
+  document.getElementById('fbCtSkip').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // click on the dimmed area
+  cf.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const contact = ct.value.trim();
+    if (contact.length < 3) { showErr('Укажите ник, почту или телефон — или нажмите «Нет, спасибо».'); ct.focus(); return; }
+    if (!agree.checked) { showErr('Отметьте согласие на обработку контакта.'); return; }
+    cbtn.disabled = true; showErr('');
+    try {
+      const r = await fetch(`/api/feedback/${cur.id}/contact`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: cur.token, contact, consent: true }) });
+      if (r.ok) { dlg.close(); document.getElementById('fbMsg').textContent = 'Спасибо! Сообщение и контакт отправлены — я отвечу.'; }
+      else { const j = await r.json().catch(() => ({})); showErr(typeof j.detail === 'string' ? j.detail : 'Не получилось сохранить контакт. Попробуйте ещё раз.'); }
+    } catch { showErr('Нет связи с сервером. Попробуйте ещё раз.'); }
+    cbtn.disabled = false;
+  });
+})();
+(() => {
   const f = document.getElementById('fbForm'), ta = document.getElementById('fbText'), btn = document.getElementById('fbBtn'), msg = document.getElementById('fbMsg');
   const say = (t, cls) => { msg.textContent = t; msg.className = 'sub ' + (cls || ''); };
   f.addEventListener('submit', async (e) => {
@@ -1284,7 +1338,11 @@ if (API_TOKEN) {
     try {
       const mode = API_TOKEN ? 'api' : (S.demo ? 'demo' : 'file');
       const r = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, mode, website: document.getElementById('fbWeb').value }) });
-      if (r.ok) { ta.value = ''; say('Спасибо! Сообщение отправлено.', 'ok'); }
+      if (r.ok) {
+        ta.value = ''; say('Спасибо! Сообщение отправлено.', 'ok');
+        const j = await r.json().catch(() => ({}));
+        if (j.id && j.token) openContact(j.id, j.token);
+      }
       else { const j = await r.json().catch(() => ({})); say(typeof j.detail === 'string' ? j.detail : 'Не получилось отправить. Попробуйте ещё раз чуть позже.', 'bad'); }
     } catch { say('Нет связи с сервером. Попробуйте ещё раз.', 'bad'); }
     btn.disabled = false;

@@ -185,6 +185,15 @@ def event(body: EventIn, request: Request):
 # ---------- anonymous suggestions ----------
 # Stored: text, time and which mode the visitor was in. No name, e-mail, IP or browser data.
 _fb_hits: dict[str, deque] = defaultdict(deque)
+_fb_tokens: dict[int, tuple[str, float]] = {}  # message id -> (one-time token, expiry): only the sender can add a contact
+
+
+def fb_table(con: sqlite3.Connection) -> None:
+    con.execute("CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, at REAL, text TEXT, mode TEXT)")
+    if "contact" not in {r[1] for r in con.execute("PRAGMA table_info(feedback)")}:
+        con.execute("ALTER TABLE feedback ADD COLUMN contact TEXT")
+    # contacts are kept at most 6 months (as the consent says)
+    con.execute("UPDATE feedback SET contact = NULL WHERE contact IS NOT NULL AND at < ?", (time.time() - 183 * 86400,))
 
 
 class FeedbackIn(BaseModel):
@@ -193,11 +202,11 @@ class FeedbackIn(BaseModel):
     website: str = Field(default="", max_length=200)  # honeypot: people never fill it
 
 
-@app.post("/api/feedback", status_code=204)
+@app.post("/api/feedback")
 def feedback(body: FeedbackIn, request: Request):
     text = body.text.strip()
     if body.website or len(text) < 3:
-        return  # bots and empty messages: pretend success
+        return {"id": 0, "token": ""}  # bots and empty messages: pretend success
     ip = request.client.host if request.client else "?"
     q = _fb_hits[ip]; now = time.time()
     while q and now - q[0] > 3600:
@@ -207,9 +216,33 @@ def feedback(body: FeedbackIn, request: Request):
     q.append(now)
     mode = body.mode if body.mode in ("demo", "file", "api") else ""
     with db() as con:
-        con.execute("CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, at REAL, text TEXT, mode TEXT)")
-        con.execute("INSERT INTO feedback (at, text, mode) VALUES (?,?,?)", (now, text[:2000], mode))
+        fb_table(con)
+        fid = con.execute("INSERT INTO feedback (at, text, mode) VALUES (?,?,?)", (now, text[:2000], mode)).lastrowid
     count("feedback")
+    for k in [k for k, (_, exp) in _fb_tokens.items() if exp < now]:
+        _fb_tokens.pop(k, None)
+    tok = secrets.token_urlsafe(16)
+    _fb_tokens[fid] = (tok, now + 1800)
+    return {"id": fid, "token": tok}
+
+
+class ContactIn(BaseModel):
+    token: str = Field(max_length=64)
+    contact: str = Field(min_length=3, max_length=200)
+    consent: bool = False
+
+
+@app.post("/api/feedback/{fid}/contact", status_code=204)
+def feedback_contact(fid: int, body: ContactIn):
+    saved = _fb_tokens.get(fid)
+    if not saved or saved[1] < time.time() or not secrets.compare_digest(saved[0], body.token):
+        raise HTTPException(410, "Время для добавления контакта вышло. Отправьте сообщение ещё раз и сразу оставьте контакт.")
+    if not body.consent:
+        raise HTTPException(400, "Отметьте согласие на обработку контакта.")
+    with db() as con:
+        fb_table(con)
+        con.execute("UPDATE feedback SET contact = ? WHERE id = ?", (body.contact.strip()[:200], fid))
+    _fb_tokens.pop(fid, None)
 
 
 @app.post("/stats/{key}/feedback/{fid}/delete")
@@ -217,7 +250,7 @@ def feedback_delete(key: str, fid: int):
     if not secrets.compare_digest(key, stats_key()):
         raise HTTPException(404, "Not Found")
     with db() as con:
-        con.execute("CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, at REAL, text TEXT, mode TEXT)")
+        fb_table(con)
         con.execute("DELETE FROM feedback WHERE id = ?", (fid,))
     return HTMLResponse('<meta http-equiv="refresh" content="0; url=../../../%s#feedback">' % key)
 
@@ -230,14 +263,15 @@ def stats(key: str):
     with stats_db() as con:
         rows = con.execute("SELECT day, event, hits, uniq FROM stats WHERE day >= ? ORDER BY day DESC", (since,)).fetchall()
         active = con.execute("SELECT COUNT(*) FROM connections").fetchone()[0]
-        con.execute("CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, at REAL, text TEXT, mode TEXT)")
-        fbs = con.execute("SELECT id, at, text, mode FROM feedback ORDER BY at DESC LIMIT 200").fetchall()
+        fb_table(con)
+        fbs = con.execute("SELECT id, at, text, mode, contact FROM feedback ORDER BY at DESC LIMIT 200").fetchall()
     import html as _html
     modes = {"demo": "смотрел пример", "file": "загрузил файл", "api": "подключён по API"}
     fb_html = "".join(
         f"<div class=fb><div class=fbh><span>{dt.datetime.fromtimestamp(at, MSK).strftime('%d.%m.%Y %H:%M')}"
         f"{' · ' + modes[m] if m in modes else ''}</span><form method=post action='{key}/feedback/{i}/delete' onsubmit=\"return confirm('Удалить это сообщение?')\">"
-        f"<button>Удалить</button></form></div><p>{_html.escape(t)}</p></div>" for i, at, t, m in fbs) or "<p class=m>Пока сообщений нет.</p>"
+        f"<button>Удалить</button></form></div><p>{_html.escape(t)}</p>"
+        f"{f'<p class=fbc>Контакт для ответа: <b>{_html.escape(c)}</b></p>' if c else ''}</div>" for i, at, t, m, c in fbs) or "<p class=m>Пока сообщений нет.</p>"
     by: dict[str, dict] = {}
     for day, ev, hits, uniq in rows:
         by.setdefault(day, {})[ev] = (hits, uniq)
@@ -265,7 +299,7 @@ body{{margin:0;background:var(--bg);color:var(--fg);font-family:"Golos Text",sys
 .s{{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}} table{{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}}
 h2{{font-size:19px;margin:30px 0 10px}} .fb{{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}}
 .fbh{{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--muted)}} .fb p{{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}}
-.fb form{{margin:0}} .fb button{{font:inherit;font-size:13px;background:none;border:0;color:var(--muted);cursor:pointer;text-decoration:underline}}
+.fb .fbc{{color:var(--muted);font-size:14px}} .fb .fbc b{{color:var(--fg)}} .fb form{{margin:0}} .fb button{{font:inherit;font-size:13px;background:none;border:0;color:var(--muted);cursor:pointer;text-decoration:underline}}
 th,td{{padding:8px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}} th:first-child,td:first-child{{text-align:left}} th{{font-size:12px;color:var(--muted);font-weight:500}} td span{{color:var(--muted);font-size:13px}}
 </style></head><body><div class="w"><h1>Статистика</h1>
 <p class="m">За последние 60 дней. Сейчас подключено кабинетов по API: <b>{active}</b>. «Чел.» — разные посетители за день: один человек в разные дни считается заново. Боты не считаются.</p>
@@ -282,7 +316,8 @@ def favicon():
 
 # ---------- legal pages ----------
 LEGAL_DIR = Path(__file__).parent / "legal"
-LEGAL = {"privacy": "Политика обработки персональных данных", "consent": "Согласие на обработку персональных данных", "terms": "Пользовательское соглашение"}
+LEGAL = {"privacy": "Политика обработки персональных данных", "consent": "Согласие на обработку персональных данных",
+         "consent-contact": "Согласие на обработку контакта для обратной связи", "terms": "Пользовательское соглашение"}
 
 
 def legal_page(name: str) -> HTMLResponse:
@@ -299,6 +334,11 @@ def privacy():
 @app.get("/consent", response_class=HTMLResponse)
 def consent():
     return legal_page("consent")
+
+
+@app.get("/consent-contact", response_class=HTMLResponse)
+def consent_contact():
+    return legal_page("consent-contact")
 
 
 @app.get("/terms", response_class=HTMLResponse)
