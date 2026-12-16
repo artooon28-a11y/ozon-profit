@@ -182,6 +182,60 @@ def event(body: EventIn, request: Request):
         count(body.name, request)
 
 
+# ---------- report self-check: accrual types the service does not know yet ----------
+# Only Ozon's accrual type names are stored (no amounts, products or seller data) so the owner sees format changes.
+_rc_hits: dict[str, deque] = defaultdict(deque)
+ISSUE_KINDS = {"unknown": "Незнакомый тип начисления", "no_sales": "Продажи не распознаны"}
+
+
+def issues_table(con: sqlite3.Connection) -> None:
+    con.execute("CREATE TABLE IF NOT EXISTS report_issues (name TEXT, kind TEXT, source TEXT, first_seen REAL, last_seen REAL, hits INTEGER, PRIMARY KEY (name, kind))")
+
+
+def record_issues(kind: str, names: list[str], source: str) -> None:
+    now = time.time()
+    with db() as con:
+        issues_table(con)
+        for n in names:
+            con.execute("INSERT INTO report_issues VALUES (?,?,?,?,?,1) ON CONFLICT(name, kind) DO UPDATE SET last_seen = excluded.last_seen, "
+                        "hits = hits + 1, source = CASE WHEN instr(source, excluded.source) THEN source ELSE source || ', ' || excluded.source END",
+                        (n, kind, source, now, now))
+
+
+class ReportCheckIn(BaseModel):
+    kind: str = Field(max_length=20)
+    names: list[str] = Field(default_factory=list, max_length=20)
+    source: str = Field(default="file", max_length=10)
+
+
+@app.post("/api/report-check", status_code=204)
+def report_check(body: ReportCheckIn, request: Request):
+    if body.kind not in ISSUE_KINDS:
+        return
+    ip = request.client.host if request.client else "?"
+    q = _rc_hits[ip]; now = time.time()
+    while q and now - q[0] > 3600:
+        q.popleft()
+    if len(q) >= 30:
+        return
+    q.append(now)
+    names = [" ".join(str(n).split())[:120] for n in body.names if str(n).strip()][:20]
+    if names:
+        record_issues(body.kind, names, "API" if body.source == "api" else "файл")
+
+
+@app.post("/stats/{key}/issue/delete")
+async def issue_delete(key: str, request: Request):
+    if not secrets.compare_digest(key, stats_key()):
+        raise HTTPException(404, "Not Found")
+    from urllib.parse import parse_qs
+    form = parse_qs((await request.body()).decode("utf-8", "replace"))
+    with db() as con:
+        issues_table(con)
+        con.execute("DELETE FROM report_issues WHERE name = ? AND kind = ?", ((form.get("name") or [""])[0], (form.get("kind") or [""])[0]))
+    return HTMLResponse('<meta http-equiv="refresh" content="0; url=../../%s#issues">' % key)
+
+
 # ---------- anonymous suggestions ----------
 # Stored: text, time and which mode the visitor was in. No name, e-mail, IP or browser data.
 _fb_hits: dict[str, deque] = defaultdict(deque)
@@ -265,8 +319,15 @@ def stats(key: str):
         active = con.execute("SELECT COUNT(*) FROM connections").fetchone()[0]
         fb_table(con)
         fbs = con.execute("SELECT id, at, text, mode, contact FROM feedback ORDER BY at DESC LIMIT 200").fetchall()
+        issues_table(con)
+        iss = con.execute("SELECT name, kind, source, first_seen, last_seen, hits FROM report_issues ORDER BY last_seen DESC").fetchall()
     import html as _html
     modes = {"demo": "смотрел пример", "file": "загрузил файл", "api": "подключён по API"}
+    _d = lambda t: dt.datetime.fromtimestamp(t, MSK).strftime('%d.%m.%Y %H:%M')
+    iss_html = "".join(
+        f"<div class=fb><div class=fbh><span>{ISSUE_KINDS.get(k, k)} · {_html.escape(src)} · впервые {_d(f)}, последний раз {_d(l)} · {n} раз</span>"
+        f"<form method=post action='{key}/issue/delete'><input type=hidden name=name value=\"{_html.escape(nm)}\"><input type=hidden name=kind value=\"{_html.escape(k)}\">"
+        f"<button>Исправлено</button></form></div><p><b>{_html.escape(nm)}</b></p></div>" for nm, k, src, f, l, n in iss) or "<p class=m>Всё распознаётся.</p>"
     fb_html = "".join(
         f"<div class=fb><div class=fbh><span>{dt.datetime.fromtimestamp(at, MSK).strftime('%d.%m.%Y %H:%M')}"
         f"{' · ' + modes[m] if m in modes else ''}</span><form method=post action='{key}/feedback/{i}/delete' onsubmit=\"return confirm('Удалить это сообщение?')\">"
@@ -304,6 +365,8 @@ th,td{{padding:8px 12px;border-bottom:1px solid var(--line);text-align:right;whi
 </style></head><body><div class="w"><h1>Статистика</h1>
 <p class="m">За последние 60 дней. Сейчас подключено кабинетов по API: <b>{active}</b>. «Чел.» — разные посетители за день: один человек в разные дни считается заново. Боты не считаются.</p>
 <div class="ks">{cards}</div><div class="s"><table><tr><th>День</th>{head}</tr>{body or '<tr><td colspan=7>Пока нет данных</td></tr>'}</table></div>
+<h2 id="issues">Новое в отчётах Ozon <span class=m>({len(iss)})</span></h2>
+<p class=m>Типы начислений, которые сервис не распознал. Посетители видят пометку «исправим в течение 24 часов» — передайте названия разработчику и нажмите «Исправлено» после исправления.</p>{iss_html}
 <h2 id="feedback">Предложения посетителей <span class=m>({len(fbs)})</span></h2>{fb_html}</div></body></html>"""
     return HTMLResponse(html, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer"})
 
@@ -398,10 +461,17 @@ async def sync(token: str, client_id: str, api_key: str) -> dict:
         accs = await client.accruals(first, today)
     finally:
         await client.close()
+    lines = to_lines(accs, types, prods["sku_to_offer"], prods["names"])
+    unknown = sorted({l["type"] for l in lines if l.get("unknown")})[:20]
+    if unknown:
+        try:
+            record_issues("unknown", unknown, "API")
+        except sqlite3.Error:
+            log.exception("issue record failed")
     data = {
         "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "period": [first.isoformat(), today.isoformat()],
-        "lines": to_lines(accs, types, prods["sku_to_offer"], prods["names"]),
+        "lines": lines,
         "costs": prods["costs"], "names": prods["names"],
     }
     with db() as con:

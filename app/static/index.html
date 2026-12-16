@@ -375,6 +375,7 @@
 
   <div class="files" id="files" hidden></div>
   <p class="err" id="err" role="alert" hidden></p>
+  <div class="notice" id="unknownNote" role="status" hidden></div>
   <div class="notice" id="demo">Сейчас показан пример с выдуманными товарами. Загрузите отчёт или подключите кабинет выше, чтобы увидеть свои цифры.</div>
 
   <section class="bar" aria-label="Настройки расчёта">
@@ -586,6 +587,18 @@ const OZ = (() => {
     if (g === 'штрафы' || t.includes('штраф') || t.includes('утилизац') || t.includes('жалоб') || t.includes('индекс ошибок') || t.includes('хранени') || t.includes('размещени')) return 'fine';
     return 'svc';
   }
+  // service names that may fall to «прочие услуги» on purpose; anything else that lands there is new to us
+  const KNOWN_SVC = /обработк|доставк|упаковк|пересч[её]т|при[её]м|сборк|кросс-?док|drop-?off|pick-?up|курьер|магистрал|миля|сортировк|перевозк|транзит|забор|программы партн|балл|компенсац|корректировк/;
+  function unknownTypes(lines) {
+    const out = new Set();
+    for (const l of lines) {
+      if (l.bucket) { if (l.unknown) out.add(l.type); continue; } // API lines: the server already decided
+      const b = bucket(l.group, l.type);
+      if (b === 'svc' && !KNOWN_SVC.test(norm(l.type)) && l.type) out.add(String(l.type).trim());
+      if (b === 'rz' && !/выручка|сумма реализации|программы партн|балл|компенсац/i.test(l.type) && l.type) out.add(String(l.type).trim());
+    }
+    return [...out].slice(0, 20);
+  }
   const postingKey = (id) => { const s = String(id || '').trim(); const p = s.split('-'); return p.length >= 3 ? p.slice(0, 2).join('-') : s; };
   function parseReport(rows) {
     const loc = locate(rows);
@@ -688,7 +701,7 @@ const OZ = (() => {
       sales: sold.length, lost, buyout: sold.length + lost ? sold.length / (sold.length + lost) : null,
       noCost: sold.filter((p) => !p.cost_known).length };
   }
-  return { parseReport, mergeReports, toPostings, withProfit, products, totals, r2, byDateDesc };
+  return { parseReport, mergeReports, toPostings, withProfit, products, totals, r2, byDateDesc, unknownTypes };
 })();
 
 // ===== reading files =====
@@ -826,7 +839,29 @@ function rebuild() {
   const ds = S.postings.map((p) => p.date).filter(Boolean).sort();
   S.minDate = ds[0] || null; S.maxDate = ds[ds.length - 1] || null;
   S.from = null; S.to = null; S.open.clear();
+  checkReport(lines);
   render();
+}
+
+// ===== self-check: accruals the service does not know yet =====
+const reportedIssues = new Set();
+function checkReport(lines) {
+  const box = document.getElementById('unknownNote');
+  if (S.demo || !lines.length) { box.hidden = true; return; }
+  const issues = [];
+  const unknown = OZ.unknownTypes(lines);
+  if (unknown.length) issues.push({ kind: 'unknown', names: unknown });
+  const hasRevenue = lines.some((l) => (l.bucket ? l.bucket === 'rz' : /^продажи$/i.test(String(l.group).trim())) && l.amount > 0);
+  if (hasRevenue && !S.postings.some((p) => p.qty > 0)) issues.push({ kind: 'no_sales', names: [...new Set(lines.filter((l) => /продаж/i.test(l.group || '') || l.bucket === 'rz').map((l) => String(l.type)))].slice(0, 10) });
+  const names = [...new Set(issues.flatMap((i) => i.names))];
+  if (!names.length) { box.hidden = true; return; }
+  box.replaceChildren(el('span', '', `В отчёте есть начисления, которые сервис пока не знает: ${names.slice(0, 4).map((n) => '«' + n + '»').join(', ')}${names.length > 4 ? ' и другие' : ''}. Исправим это в течение 24 часов. Итог «Ozon перечислит» при этом верный.`));
+  box.hidden = false;
+  issues.forEach((i) => {
+    const key = i.kind + '|' + i.names.join('|'); if (reportedIssues.has(key)) return; reportedIssues.add(key);
+    fetch('/api/report-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+      body: JSON.stringify({ kind: i.kind, names: i.names, source: API_TOKEN ? 'api' : 'file' }) }).catch(() => {});
+  });
 }
 
 // ===== formatting =====

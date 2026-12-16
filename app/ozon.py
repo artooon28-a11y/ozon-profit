@@ -9,6 +9,7 @@ Method versions change over time: if Ozon retires one, adjust the paths below
 from __future__ import annotations
 
 import asyncio
+import re
 import datetime as dt
 import os
 from collections import Counter
@@ -155,6 +156,14 @@ def _num(m) -> float:
         return 0.0
 
 
+KNOWN_SVC = re.compile(r"обработк|доставк|упаковк|пересч[её]т|при[её]м|сборк|кросс-?док|drop-?off|pick-?up|курьер|магистрал|миля|сортировк|перевозк|транзит|забор|программы партн|балл|компенсац|корректировк|выручка|прочие начисления", re.I)
+
+
+def is_unknown(name: str) -> bool:
+    """A type that falls to «прочие услуги» without being a known service: Ozon added something new."""
+    return not name or name.startswith("Начисление ") or (type_bucket(name) == "svc" and not KNOWN_SVC.search(name))
+
+
 def type_bucket(name: str) -> str:
     """Accrual type name (Russian names from /v1/finance/accrual/types, or old English codes) -> page bucket."""
     n = (name or "").lower()
@@ -252,7 +261,9 @@ def to_lines(accruals: list[dict], types: dict[int, str], sku_to_offer: dict[str
 
         group = {"POSTING": "Отправление", "ITEM": "Услуги по товару", "NON_ITEM": "Услуги продавцу", "CONTAINER_FEES": "Контейнер"}.get(cat, "Начисление")
         for art, bucket, amount, revenue, qty, tname in parts:
-            lines.append({
+            unk = not revenue and bucket == "svc" and is_unknown(tname)
+            lines.append({"unknown": True} if unk else {})
+            lines[-1].update({
                 "id": unit or key, "posting": key, "date": date,
                 "group": group, "type": tname, "bucket": bucket, "revenue": revenue,
                 "article": art, "name": names.get(art, ""),
