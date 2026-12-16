@@ -103,10 +103,19 @@
   .fbd-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
   .fbd .cta { border: 0; cursor: pointer; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 500; border-radius: 8px; padding: 9px 18px; }
   .fbd .linkbtn { margin: 0; font-size: 14px; }
-  .news-bar { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; font-size: 14px; color: var(--fg); cursor: pointer;
-    background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: var(--r); padding: 10px 14px; }
-  .news-bar:hover { border-color: var(--accent); }
-  .news-bar #newsBarText { flex: 1; min-width: 0; }
+  .ticker { display: flex; align-items: stretch; height: 30px; background: var(--accent-soft); border-bottom: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); font-size: 13px; }
+  .ticker[hidden] { display: none; }
+  .ticker-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 0 0 16px; background: none; border: 0; font: inherit; color: var(--fg); cursor: pointer; text-align: left; }
+  .ticker .news-tag { font-size: 11px; padding: 1px 8px; }
+  .ticker-win { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 24px), transparent 100%); }
+  .ticker-run { display: inline-block; padding-left: 8px; animation: ticker var(--dur, 40s) linear infinite; }
+  .ticker-run span { padding-right: 56px; }
+  .ticker:hover .ticker-run, .ticker:focus-within .ticker-run { animation-play-state: paused; }
+  @keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) { .ticker-run { animation: none; } .ticker-win { text-overflow: ellipsis; } }
+  .ticker-x { flex: none; width: 34px; background: none; border: 0; font: inherit; font-size: 18px; line-height: 1; color: var(--muted); cursor: pointer; }
+  .ticker-x:hover { color: var(--fg); }
+  .ticker button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .news-tag { flex: none; font-size: 12px; font-weight: 600; color: var(--accent-ink); background: var(--accent); border-radius: 99px; padding: 2px 9px; }
   .news { width: min(560px, calc(100vw - 32px)); max-height: min(80vh, 640px); overflow: auto; }
   .news-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; }
@@ -308,6 +317,13 @@
 </style>
 </head>
 <body>
+<div class="ticker" id="newsBar" hidden>
+  <button type="button" class="ticker-go" id="newsOpen" aria-label="Что нового на сайте: открыть список изменений">
+    <span class="news-tag">Новое</span>
+    <span class="ticker-win"><span class="ticker-run" id="newsRun"></span></span>
+  </button>
+  <button type="button" class="ticker-x" id="newsHide" aria-label="Скрыть">×</button>
+</div>
 <div class="wrap">
   <header>
     <h1>Сколько вы на самом деле зарабатываете на Ozon</h1>
@@ -319,7 +335,6 @@
     </ul>
   </header>
 
-  <button type="button" class="news-bar" id="newsBar" hidden><span class="news-tag">Новое</span><span id="newsBarText"></span><span aria-hidden="true">→</span></button>
 
   <section class="ways" id="ways" aria-label="Два способа посчитать прибыль">
     <div class="way way-file">
@@ -1608,8 +1623,15 @@ const CHANGELOG = [
   const seen = () => { try { return localStorage.getItem('ozp.newsSeen'); } catch { return null; } };
   const markSeen = () => { try { localStorage.setItem('ozp.newsSeen', latest); } catch { /* private mode */ } bar.hidden = true; };
   const short = (t) => t.split(/[:.—]/)[0].trim();
-  document.getElementById('newsBarText').textContent = CHANGELOG[0].items.slice(0, 2).map(short).join(' · ') + (CHANGELOG[0].items.length > 2 ? ' и другое' : '');
+  const MONTHS_S = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  const [, lm, ld] = latest.split('-').map(Number);
+  const line = `${ld} ${MONTHS_S[lm - 1]}: ` + CHANGELOG[0].items.map(short).join(' · ') + ' — подробнее';
+  const run = document.getElementById('newsRun');
+  run.append(el('span', '', line), el('span', '', line)); // two copies: the loop has no seam
+  run.lastChild.setAttribute('aria-hidden', 'true');
+  run.style.setProperty('--dur', Math.max(20, Math.round(line.length / 4)) + 's'); // ~ the same reading speed for any length
   if (seen() !== latest) bar.hidden = false;
+  document.getElementById('newsHide').addEventListener('click', markSeen);
   const MONTHS_G = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
   CHANGELOG.forEach((e) => {
     const [y, m, d] = e.date.split('-').map(Number);
@@ -1617,7 +1639,7 @@ const CHANGELOG = [
     const ul = el('ul'); e.items.forEach((t) => ul.appendChild(el('li', '', t))); list.appendChild(ul);
   });
   const open = () => { if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', ''); markSeen(); };
-  bar.addEventListener('click', open);
+  document.getElementById('newsOpen').addEventListener('click', open);
   document.getElementById('newsLink').addEventListener('click', (e) => { e.preventDefault(); open(); });
   document.getElementById('newsClose').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
