@@ -36,6 +36,8 @@ MONTHS_BACK = int(os.environ.get("MONTHS_BACK", "3"))
 CACHE_HOURS = float(os.environ.get("CACHE_HOURS", "6"))
 MIN_REFRESH_SECONDS = 300
 INDEX = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+# changes whenever the page changes: open tabs compare it with /api/version and offer to reload
+VERSION = hashlib.sha256(INDEX.encode()).hexdigest()[:12]
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("ozon-profit")
@@ -102,7 +104,7 @@ _locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 # ---------- page ----------
 def page() -> HTMLResponse:
-    html = INDEX.replace("@@TG_USERNAME@@", TG_USERNAME)
+    html = INDEX.replace("@@TG_USERNAME@@", TG_USERNAME).replace("@@VERSION@@", VERSION)
     return HTMLResponse(html, headers={
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",  # the /d/ link is personal: never leak it in Referer
@@ -164,6 +166,11 @@ def stats_key() -> str:
 @app.on_event("startup")
 def announce_stats():
     log.info("Статистика посещений: https://<ваш-домен>/stats/%s", stats_key())
+
+
+@app.get("/api/version")
+def version():
+    return JSONResponse({"version": VERSION}, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/", response_class=HTMLResponse)

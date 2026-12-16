@@ -103,6 +103,21 @@
   .fbd-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
   .fbd .cta { border: 0; cursor: pointer; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 500; border-radius: 8px; padding: 9px 18px; }
   .fbd .linkbtn { margin: 0; font-size: 14px; }
+  .news-bar { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; font-size: 14px; color: var(--fg); cursor: pointer;
+    background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: var(--r); padding: 10px 14px; }
+  .news-bar:hover { border-color: var(--accent); }
+  .news-bar #newsBarText { flex: 1; min-width: 0; }
+  .news-tag { flex: none; font-size: 12px; font-weight: 600; color: var(--accent-ink); background: var(--accent); border-radius: 99px; padding: 2px 9px; }
+  .news { width: min(560px, calc(100vw - 32px)); max-height: min(80vh, 640px); overflow: auto; }
+  .news-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+  .news-h .linkbtn { margin: 0; font-size: 14px; }
+  .news h3 { font-size: 14px; color: var(--muted); font-weight: 500; margin: 14px 0 6px; }
+  .news ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14.5px; line-height: 1.5; }
+  .upd { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 50; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--panel); color: var(--fg); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+    border-radius: var(--r); padding: 12px 16px; box-shadow: 0 12px 36px rgb(0 0 0 / .25); font-size: 14px; }
+  .upd .cta { border: 0; cursor: pointer; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 500; border-radius: 8px; padding: 7px 14px; }
+  .upd .linkbtn { margin: 0; }
   .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
   .share { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; display: grid; gap: 12px; }
   .share h2 { font-family: var(--f-display); font-weight: 500; font-size: 19px; }
@@ -304,6 +319,8 @@
     </ul>
   </header>
 
+  <button type="button" class="news-bar" id="newsBar" hidden><span class="news-tag">Новое</span><span id="newsBarText"></span><span aria-hidden="true">→</span></button>
+
   <section class="ways" id="ways" aria-label="Два способа посчитать прибыль">
     <div class="way way-file">
       <div class="way-h">
@@ -487,6 +504,17 @@
     </form>
   </section>
 
+  <dialog class="fbd news" id="newsDlg" aria-labelledby="news-title">
+    <div class="news-h"><h2 id="news-title">Что нового</h2><button type="button" class="linkbtn" id="newsClose">Понятно</button></div>
+    <div id="newsList"></div>
+  </dialog>
+
+  <div class="upd" id="updToast" role="status" hidden>
+    <span id="updText">Сайт обновился. Обновите страницу, чтобы получить исправления.</span>
+    <button type="button" class="cta" id="updBtn">Обновить</button>
+    <button type="button" class="linkbtn" id="updLater">Позже</button>
+  </div>
+
   <dialog class="fbd" id="fbDialog" aria-labelledby="fbd-title">
     <form id="fbContact" method="dialog" novalidate>
       <h2 id="fbd-title">Спасибо! Сообщение отправлено</h2>
@@ -544,7 +572,7 @@
     </div>
     <p>Как считается: «Ozon перечислит» — сумма всех строк отчёта. Налог считается по выбранной системе: от цены продажи или, для УСН «Доходы минус расходы», от разницы доходов и расходов. Себестоимость вычитается только у выкупленных заказов. Невыкуп — заказ с обратной логистикой без продажи; «в пути» — заказ, по которому пока списан только эквайринг или доставка.</p>
     <p>Неофициальный инструмент, не связан с Ozon. Расчёт ориентировочный и не заменяет бухгалтерию.</p>
-    <p class="legal"><a href="#feedback">Предложить улучшение</a><a href="/privacy">Политика обработки персональных данных</a><a href="/consent">Согласие на обработку данных</a><a href="/terms">Пользовательское соглашение</a></p>
+    <p class="legal"><a href="#" id="newsLink">Что нового</a><a href="#feedback">Предложить улучшение</a><a href="/privacy">Политика обработки персональных данных</a><a href="/consent">Согласие на обработку данных</a><a href="/terms">Пользовательское соглашение</a></p>
   </footer>
 </div>
 
@@ -1559,6 +1587,64 @@ if (API_TOKEN) {
     } catch { say('Нет связи с сервером. Попробуйте ещё раз.', 'bad'); }
     btn.disabled = false;
   });
+})();
+
+// ===== «Что нового»: newest first; the bar shows once after each update =====
+const CHANGELOG = [
+  { date: '2026-12-16', items: [
+    'Поддержка нового формата отчёта Ozon: продажи, комиссия и выкуп снова считаются верно. Если загружали отчёт за декабрь раньше — загрузите заново.',
+    'Сбор за задержку отгрузки — отдельной строкой в расходах заказа и в советах.',
+    'Блок «Что стоит сделать»: подсказки по вашим цифрам в конце отчёта.',
+    'Сортировка таблицы товаров: стрелки в заголовках столбцов.',
+    'Если в отчёте встретится начисление, которого сервис ещё не знает, вы увидите предупреждение.',
+  ] },
+  { date: '2026-12-15', items: ['Форма «Чего не хватает в сервисе?» — пишите идеи напрямую автору, анонимно.'] },
+  { date: '2026-11-05', items: ['Реклама: отдельная карточка с ДРР и учёт рекламы, оплаченной вне отчёта Ozon.'] },
+  { date: '2026-10-27', items: ['Кнопки «Поделиться» для ВКонтакте, Telegram, WhatsApp и Instagram.'] },
+];
+(() => {
+  const latest = CHANGELOG[0].date;
+  const bar = document.getElementById('newsBar'), dlg = document.getElementById('newsDlg'), list = document.getElementById('newsList');
+  const seen = () => { try { return localStorage.getItem('ozp.newsSeen'); } catch { return null; } };
+  const markSeen = () => { try { localStorage.setItem('ozp.newsSeen', latest); } catch { /* private mode */ } bar.hidden = true; };
+  const short = (t) => t.split(/[:.—]/)[0].trim();
+  document.getElementById('newsBarText').textContent = CHANGELOG[0].items.slice(0, 2).map(short).join(' · ') + (CHANGELOG[0].items.length > 2 ? ' и другое' : '');
+  if (seen() !== latest) bar.hidden = false;
+  const MONTHS_G = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+  CHANGELOG.forEach((e) => {
+    const [y, m, d] = e.date.split('-').map(Number);
+    list.appendChild(el('h3', '', `${d} ${MONTHS_G[m - 1]} ${y}`));
+    const ul = el('ul'); e.items.forEach((t) => ul.appendChild(el('li', '', t))); list.appendChild(ul);
+  });
+  const open = () => { if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', ''); markSeen(); };
+  bar.addEventListener('click', open);
+  document.getElementById('newsLink').addEventListener('click', (e) => { e.preventDefault(); open(); });
+  document.getElementById('newsClose').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+})();
+
+// ===== «Сайт обновился»: open tabs check for a new version every 30 minutes =====
+(() => {
+  const MINE = '@@VERSION@@';
+  if (MINE.startsWith('@@')) return; // page opened as a file, not from the server
+  const toast = document.getElementById('updToast'); let dismissed = false, last = 0;
+  const check = async () => {
+    if (dismissed || !toast.hidden || Date.now() - last < 60000) return; last = Date.now();
+    try {
+      const r = await fetch('/api/version', { cache: 'no-store' }); if (!r.ok) return;
+      const { version } = await r.json();
+      if (version && version !== MINE) {
+        document.getElementById('updText').textContent = !API_TOKEN && S.reports.length
+          ? 'Сайт обновился. Обновите страницу, чтобы получить исправления — отчёт нужно будет загрузить заново.'
+          : 'Сайт обновился. Обновите страницу, чтобы получить исправления.';
+        toast.hidden = false;
+      }
+    } catch { /* offline: try later */ }
+  };
+  setInterval(check, 30 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+  document.getElementById('updBtn').addEventListener('click', () => location.reload());
+  document.getElementById('updLater').addEventListener('click', () => { toast.hidden = true; dismissed = true; });
 })();
 
 rebuild();
