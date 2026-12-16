@@ -571,16 +571,19 @@ const OZ = (() => {
     }
     return null;
   }
+  // Ozon reports since late 2026 put the commission, logistics and fines all in one group «Услуги маркетплейса и штрафы»,
+  // so the accrual type decides first and the group only helps after that.
   function bucket(group, type) {
     const g = norm(group), t = norm(type);
     if (g === 'продажи') return 'rz';
-    if (g === 'возвраты') return 'rzNeg';
-    if (g.startsWith('вознаграждение')) return 'fee';
+    if (g === 'возвраты') return t.includes('вознагражд') ? 'fee' : 'rzNeg';
+    if (t.includes('вознагражд') || g.startsWith('вознаграждение')) return 'fee';
+    if (t.includes('время на отгрузку') || t.includes('просроченная отгрузка') || t.includes('задержк')) return 'late';
     if (t.includes('эквайринг')) return 'acq';
-    if (t.includes('обратная логистика') || (t.includes('обработка') && (t.includes('возврат') || t.includes('невыкуп') || t.includes('отмен')))) return 'rlog';
-    if (g.includes('реклам') || g.includes('продвиж') || g.includes('маркетинг')) return 'ads';
+    if (t.includes('обратная логистика') || (t.includes('возврат') && !t.includes('вознагражд')) || t.includes('невыкуп') || t.includes('отмен')) return 'rlog';
+    if (g.includes('реклам') || g.includes('продвиж') || g.includes('маркетинг') || t.includes('отзыв') || t.includes('продвиж') || t.includes('реклам') || t.includes('трафарет')) return 'ads';
     if (g === 'услуги доставки' || t === 'логистика' || t.includes('силами ozon')) return 'log';
-    if (g.includes('штраф') || t.includes('штраф') || t.includes('утилизац') || t.includes('жалоб')) return 'fine';
+    if (g === 'штрафы' || t.includes('штраф') || t.includes('утилизац') || t.includes('жалоб') || t.includes('индекс ошибок') || t.includes('хранени') || t.includes('размещени')) return 'fine';
     return 'svc';
   }
   const postingKey = (id) => { const s = String(id || '').trim(); const p = s.split('-'); return p.length >= 3 ? p.slice(0, 2).join('-') : s; };
@@ -613,19 +616,23 @@ const OZ = (() => {
   }
   function toPostings(lines) {
     const P = new Map();
-    for (const l of lines) {
+    // some fees (late shipment, packaging) come without an article but with the order number: give them the order's product
+    const artOf = new Map(); const nameOf = new Map();
+    for (const l of lines) if (l.article && !artOf.has(l.posting)) { artOf.set(l.posting, l.article); nameOf.set(l.posting, l.name); }
+    for (const l0 of lines) {
+      const l = !l0.article && artOf.has(l0.posting) ? Object.assign({}, l0, { article: artOf.get(l0.posting), name: l0.name || nameOf.get(l0.posting) }) : l0;
       const k = l.posting + '|' + (l.article || '-'); let x = P.get(k);
-      if (!x) { x = { posting: l.posting, article: l.article || '-', name: l.name, date: l.date, saleDate: '', qty: 0, rz: 0, rzNeg: 0, fee: 0, log: 0, rlog: 0, acq: 0, svc: 0, ads: 0, fine: 0 }; P.set(k, x); }
+      if (!x) { x = { posting: l.posting, article: l.article || '-', name: l.name, date: l.date, saleDate: '', qty: 0, rz: 0, rzNeg: 0, fee: 0, log: 0, rlog: 0, acq: 0, svc: 0, ads: 0, fine: 0, late: 0 }; P.set(k, x); }
       if (!x.name && l.name) x.name = l.name;
       if (l.date > x.date) x.date = l.date;
       const b = l.bucket || bucket(l.group, l.type);
-      const isRevenue = l.revenue != null ? l.revenue : /выручка/i.test(l.type);
+      const isRevenue = l.revenue != null ? l.revenue : /выручка|сумма реализации/i.test(l.type);
       if (b === 'rz') { x.rz += l.amount; if (isRevenue && l.amount > 0) { x.qty += l.qty || 1; if (l.date > x.saleDate) x.saleDate = l.date; } }
       else x[b] += l.amount;
     }
     const out = [];
     for (const x of P.values()) {
-      for (const f of ['rz', 'rzNeg', 'fee', 'log', 'rlog', 'acq', 'svc', 'ads', 'fine']) x[f] = r2(x[f]);
+      for (const f of ['rz', 'rzNeg', 'fee', 'log', 'rlog', 'acq', 'svc', 'ads', 'fine', 'late']) x[f] = r2(x[f]);
       const unit = x.qty ? x.rz / x.qty : 0; const retQty = unit ? Math.round(-x.rzNeg / unit) : 0; const netQty = Math.max(0, x.qty - retQty);
       let status;
       if (x.article === '-') status = 'Штраф';
@@ -633,11 +640,12 @@ const OZ = (() => {
       else if (x.qty > 0) status = 'Возврат';
       else if (x.rlog < 0) status = 'Невыкуп';
       else if (x.log < 0) status = 'В пути';
-      else if (x.svc < 0 || x.fine < 0 || x.ads < 0) status = 'Утилизация';
-      else status = 'В пути';
-      const realization = r2(x.rz + x.rzNeg); const fees = r2(x.fee + x.log + x.rlog + x.acq + x.svc + x.ads + x.fine);
+      else if (x.fine < 0) status = 'Утилизация';
+      else if (x.ads < 0 && !x.svc && !x.acq && !x.late) status = 'Реклама';
+      else status = 'В пути'; // only acceptance, drop-off, acquiring or a late fee so far: the order is on its way
+      const realization = r2(x.rz + x.rzNeg); const fees = r2(x.fee + x.log + x.rlog + x.acq + x.svc + x.ads + x.fine + x.late);
       out.push({ posting: x.posting, article: x.article, name: x.name, date: x.saleDate || x.date, status, qty: netQty, realization, fees,
-        commission: x.fee, logistics: x.log, return_logistics: x.rlog, acquiring: x.acq, services: x.svc, ads: x.ads, fines: x.fine, payout: r2(realization + fees) });
+        commission: x.fee, logistics: x.log, return_logistics: x.rlog, acquiring: x.acq, services: x.svc, ads: x.ads, fines: x.fine, late: x.late, payout: r2(realization + fees) });
     }
     return out;
   }
@@ -842,7 +850,7 @@ const costMap = () => (S.demo ? DEMO_COSTS : API_TOKEN ? Object.assign({}, S.api
 
 // ===== fee tooltip =====
 const PARTS = [['commission', 'Комиссия Ozon'], ['logistics', 'Логистика до покупателя'], ['return_logistics', 'Обратная логистика и невыкупы'],
-  ['services', 'Приём заказа, курьер, упаковка'], ['acquiring', 'Эквайринг'], ['ads', 'Реклама и продвижение'], ['fines', 'Штрафы и утилизация']];
+  ['services', 'Приём заказа, курьер, упаковка'], ['acquiring', 'Эквайринг'], ['ads', 'Реклама и продвижение'], ['late', 'Задержка отгрузки'], ['fines', 'Штрафы и утилизация']];
 const feeInfo = new WeakMap();
 const tip = document.getElementById('tip');
 const ledger = document.getElementById('ledger');
@@ -1047,7 +1055,7 @@ function renderTips(all, rows, prods, T) {
   const money = (v) => fRub0.format(Math.round(v));
   const start = S.from || S.minDate, end = S.to || S.maxDate;
   const days = start && end ? daysBetween(start, end) + 1 : 0;
-  const PART_NAMES = { commission: 'комиссия Ozon', logistics: 'логистика', return_logistics: 'обратная логистика и невыкупы', services: 'обработка и доставка', acquiring: 'эквайринг', ads: 'реклама', fines: 'штрафы и хранение' };
+  const PART_NAMES = { commission: 'комиссия Ozon', logistics: 'логистика', return_logistics: 'обратная логистика и невыкупы', services: 'обработка и доставка', acquiring: 'эквайринг', ads: 'реклама', late: 'сборы за задержку отгрузки', fines: 'штрафы и хранение' };
   const parts = (list) => { const o = {}; Object.keys(PART_NAMES).forEach((k) => { o[k] = -list.reduce((t, p) => t + (p[k] || 0), 0); }); return o; };
   const revOf = (r) => r.list.reduce((t, p) => t + Math.max(0, p.realization), 0);
 
@@ -1107,6 +1115,11 @@ function renderTips(all, rows, prods, T) {
     else if (Math.abs(prev) >= 100 && diff > Math.abs(prev) * 0.15) add('good', `Прибыль выросла на ${money(diff)} к прошлым ${days} дн.`, `Хорошая динамика. Посмотрите, какой товар дал рост, и усильте его: остатки, реклама, отзывы.`, diff * 0.2);
   }
 
+  // 6b. late shipment fees
+  const lateRows = rows.filter((p) => (p.late || 0) < 0); const late = -lateRows.reduce((t, p) => t + p.late, 0);
+  if (late > 100) add(T.profit > 0 && late > T.profit * 0.05 ? 'warn' : 'info', `Задержки отгрузки стоили ${money(late)}`,
+    `Ozon взял сбор за увеличенное время на отгрузку в ${lateRows.length} ${lateRows.length % 10 === 1 && lateRows.length % 100 !== 11 ? 'заказе' : 'заказах'}${T.profit > 0 ? ` — это ${fPct.format(late / T.profit)} прибыли` : ''}. Отгружайте заказы FBS в рекомендованное время: за быструю отгрузку Ozon, наоборот, снижает тариф.`, late);
+
   // 7. orders in transit
   const transit = -rows.filter((p) => p.status === 'В пути').reduce((t, p) => t + p.profit, 0);
   if (transit > 300 && T.profit > 0 && transit > T.profit * 0.1) add('info', `Прибыль за последние дни занижена примерно на ${money(transit)}`,
@@ -1151,7 +1164,7 @@ function manualAdRows() {
     const amt = +S.adsManual[d.slice(0, 7)] || 0; if (amt <= 0) continue;
     const v = OZ.r2(-amt / monthDays(d.slice(0, 7)));
     out.push({ posting: 'ads-' + d, article: '-', name: 'Реклама вне отчёта', date: d, status: 'Реклама', manual: true, qty: 0,
-      realization: 0, fees: v, commission: 0, logistics: 0, return_logistics: 0, acquiring: 0, services: 0, ads: v, fines: 0, payout: v });
+      realization: 0, fees: v, commission: 0, logistics: 0, return_logistics: 0, acquiring: 0, services: 0, ads: v, fines: 0, late: 0, payout: v });
   }
   return out;
 }
@@ -1264,7 +1277,7 @@ function render() {
       ps.appendChild(el('b', 'pbig', '—')); ps.appendChild(el('span', 'sub', 'укажите себестоимость →'));
     }
     if (Math.abs(lossSum) >= 1) ps.appendChild(el('span', 'sub', `в т. ч. невыкупы и возвраты ${fRub0.format(lossSum)}`));
-    if (Math.abs(transit) >= 1) ps.appendChild(el('span', 'sub', `в т. ч. логистика заказов в пути ${fRub0.format(transit)}`));
+    if (Math.abs(transit) >= 1) ps.appendChild(el('span', 'sub', `в т. ч. расходы по заказам в пути ${fRub0.format(transit)}`));
     if (Math.abs(other) >= 1) ps.appendChild(el('span', 'sub', `в т. ч. утилизация и прочее ${fRub0.format(other)}`));
     if (Math.abs(r.adsSum) >= 1) ps.appendChild(el('span', 'sub', `в т. ч. реклама ${fRub0.format(r.adsSum)}`));
     pt.appendChild(ps); tr.appendChild(pt);

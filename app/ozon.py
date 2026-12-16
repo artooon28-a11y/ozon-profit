@@ -158,13 +158,17 @@ def _num(m) -> float:
 def type_bucket(name: str) -> str:
     """Accrual type name (Russian names from /v1/finance/accrual/types, or old English codes) -> page bucket."""
     n = (name or "").lower()
+    if "вознагражд" in n or "комисси" in n:  # before «возврат»: «Возврат вознаграждения» is commission
+        return "fee"
+    if "время на отгрузку" in n or "просроченная отгрузка" in n or "задержк" in n:
+        return "late"
     if "эквайринг" in n or "acquiring" in n:
         return "acq"
     if ("обратн" in n or "возврат" in n or "невыкуп" in n or "отмен" in n or "return" in n or "notdeliv" in n) and "реклам" not in n:
         return "rlog"
-    if any(k in n for k in ("реклам", "продвиж", "маркетинг", "трафарет", "за клик", "за заказ", "premium", "costperclick", "promotion")):
+    if any(k in n for k in ("реклам", "продвиж", "маркетинг", "трафарет", "за клик", "за заказ", "отзыв", "premium", "costperclick", "promotion")):
         return "ads"
-    if any(k in n for k in ("штраф", "утилизац", "жалоб", "хранени", "размещени", "fine", "penalty", "storage", "disposal")):
+    if any(k in n for k in ("штраф", "утилизац", "жалоб", "индекс ошибок", "хранени", "размещени", "fine", "penalty", "storage", "disposal")):
         return "fine"
     if "вознагражд" in n or "комисси" in n:
         return "fee"
