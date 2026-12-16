@@ -69,6 +69,11 @@
   .adsp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px; }
   .adsp-grid label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
   .adsp-grid input { font: inherit; font-size: 15px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; text-align: right; min-width: 0; }
+  .hero-tips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid color-mix(in srgb, var(--pos) 25%, transparent); padding-top: 12px; }
+  .hero-tips .ht { display: inline-flex; gap: 6px; align-items: baseline; background: var(--panel); border-radius: 999px; padding: 5px 12px; font-size: 13.5px; color: var(--fg); text-decoration: none; border: 1px solid var(--line); }
+  .hero-tips .ht.warn { border-color: color-mix(in srgb, var(--neg) 45%, var(--line)); }
+  .hero-tips .ht:hover { border-color: var(--accent); }
+  .hero-tips .more { font-size: 13px; color: var(--accent); margin-left: 4px; }
   .tips { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; display: grid; gap: 14px; }
   .tips h2 { font-family: var(--f-display); font-weight: 500; font-size: 19px; }
   .tips .sub { margin-top: 4px; }
@@ -78,6 +83,10 @@
   .tip-list .ti { grid-row: span 2; font-size: 18px; line-height: 1.3; }
   .tip-list b { font-weight: 600; }
   .tip-list p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+  @media (max-width: 860px) { .duo { grid-template-columns: minmax(0, 1fr); } }
+  .duo h2 { font-size: 17px !important; }
+  .duo .fbk textarea { min-height: 60px; }
   .fbk { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; display: grid; gap: 12px; }
   .fbk h2 { font-family: var(--f-display); font-weight: 500; font-size: 19px; }
   .fbk .sub { margin-top: 4px; }
@@ -140,7 +149,13 @@
   .share-msg { color: var(--pos); }
   .share-note { font-size: 11.5px; color: var(--muted); margin: 0; }
   .faq h2 { font-family: var(--f-display); font-weight: 500; font-size: 20px; }
-  .faq h3 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+  .faq details { border-top: 1px solid var(--line); padding: 10px 0; }
+  .faq details:last-of-type { border-bottom: 1px solid var(--line); }
+  .faq summary { cursor: pointer; font-size: 15px; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: "+"; color: var(--muted); font-weight: 400; font-size: 18px; line-height: 1; }
+  .faq details[open] summary::after { content: "−"; }
+  .faq details p { margin-top: 6px; }
   .faq p { color: var(--muted); font-size: 14px; }
   .muted { color: var(--muted); }
   .small { font-size: 13px; }
@@ -191,6 +206,11 @@
   .steps ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
   .path { font-weight: 500; }
   .files { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .files .flabel { font-size: 13px; color: var(--muted); }
+  .files .fbtn { font: inherit; font-size: 13px; color: var(--accent); background: none; border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+  .files .fbtn:hover { border-style: solid; }
+  body.has-data header, body.has-data #ways { display: none; }
+  body.has-data.show-ways #ways { display: grid; }
   .chipfile { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-soft); border-radius: 999px; padding: 3px 4px 3px 12px; font-size: 13px; }
   .chipfile button { border: 0; background: transparent; cursor: pointer; width: 22px; height: 22px; border-radius: 50%; line-height: 1; }
   .chipfile button:hover { background: var(--line); }
@@ -273,6 +293,8 @@
   .tip.text .t { color: var(--fg); font-weight: 600; }
   .tip.text p { color: var(--muted); margin: 4px 0 0; line-height: 1.45; }
   th.hint { cursor: help; }
+  td.pcell { cursor: help; }
+  td.pcell .pbig { text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 5px; }
   .thw { display: inline-flex; align-items: center; gap: 6px; }
   th:not(:first-child) .thw { justify-content: flex-end; }
   .sort { display: inline-grid; gap: 2px; padding: 4px 3px; margin: -4px 0; background: none; border: 0; border-radius: 4px; cursor: pointer; flex: none; }
@@ -455,6 +477,7 @@
       <div class="tl">Динамика чистой прибыли <span id="trendNote"></span></div>
       <div id="trend"></div>
     </div>
+    <div class="hero-tips" id="heroTips" hidden></div>
   </section>
 
   <section class="kpis" id="kpis" aria-label="Итоги за период">
@@ -504,6 +527,7 @@
     <ol class="tip-list" id="tipList"></ol>
   </section>
 
+  <div class="duo">
   <section class="fbk" id="feedback" aria-labelledby="fbk-title">
     <div>
       <h2 id="fbk-title">Чего не хватает в сервисе?</h2>
@@ -518,6 +542,22 @@
       </div>
     </form>
   </section>
+  <section class="share" id="share" aria-labelledby="share-title">
+    <div>
+      <h2 id="share-title">Поделитесь с другими селлерами</h2>
+      <p class="sub">Сервис бесплатный. Если он пригодился, отправьте ссылку тем, кто тоже продаёт на Ozon.</p>
+    </div>
+    <div class="share-btns">
+      <a class="sh sh-vk" data-net="vk" target="_blank" rel="noopener">ВКонтакте</a>
+      <a class="sh sh-tg" data-net="tg" target="_blank" rel="noopener">Telegram</a>
+      <a class="sh sh-wa" data-net="wa" target="_blank" rel="noopener">WhatsApp</a>
+      <button type="button" class="sh sh-ig" data-net="ig">Instagram*</button>
+      <button type="button" class="sh sh-copy" data-net="copy">Скопировать ссылку</button>
+    </div>
+    <p class="sub share-msg" id="shareMsg" role="status" hidden></p>
+    <p class="share-note">* Instagram принадлежит компании Meta, деятельность которой признана экстремистской и запрещена в России.</p>
+  </section>
+  </div>
 
   <dialog class="fbd news" id="newsDlg" aria-labelledby="news-title">
     <div class="news-h"><h2 id="news-title">Что нового</h2><button type="button" class="linkbtn" id="newsClose">Понятно</button></div>
@@ -544,40 +584,25 @@
     </form>
   </dialog>
 
-  <section class="share" id="share" aria-labelledby="share-title">
-    <div>
-      <h2 id="share-title">Поделитесь с другими селлерами</h2>
-      <p class="sub">Сервис бесплатный. Если он пригодился, отправьте ссылку тем, кто тоже продаёт на Ozon.</p>
-    </div>
-    <div class="share-btns">
-      <a class="sh sh-vk" data-net="vk" target="_blank" rel="noopener">ВКонтакте</a>
-      <a class="sh sh-tg" data-net="tg" target="_blank" rel="noopener">Telegram</a>
-      <a class="sh sh-wa" data-net="wa" target="_blank" rel="noopener">WhatsApp</a>
-      <button type="button" class="sh sh-ig" data-net="ig">Instagram*</button>
-      <button type="button" class="sh sh-copy" data-net="copy">Скопировать ссылку</button>
-    </div>
-    <p class="sub share-msg" id="shareMsg" role="status" hidden></p>
-    <p class="share-note">* Instagram принадлежит компании Meta, деятельность которой признана экстремистской и запрещена в России.</p>
-  </section>
 
   <section class="faq" id="faq" aria-labelledby="faq-title">
     <h2 id="faq-title">Как посчитать чистую прибыль на Ozon</h2>
-    <div>
-      <h3>Почему в кабинете Ozon не видно реальной прибыли</h3>
+    <details>
+      <summary>Почему в кабинете Ozon не видно реальной прибыли</summary>
       <p>Кабинет показывает выручку и начисления: комиссию, логистику, обработку отправлений, эквайринг, обратную логистику, штрафы. Каждое начисление — отдельная строка, часть из них приходит через несколько дней после продажи. Себестоимость и налог Ozon не учитывает вовсе, поэтому сумма к выплате ещё не прибыль.</p>
-    </div>
-    <div>
-      <h3>Что входит в расчёт</h3>
+    </details>
+    <details>
+      <summary>Что входит в расчёт</summary>
       <p>Чистая прибыль = цена продажи − комиссия Ozon − логистика − обратная логистика невыкупов − услуги приёма и доставки − эквайринг − реклама − штрафы − налог − себестоимость. Калькулятор собирает все строки отчёта по каждому заказу и раскладывает их по товарам.</p>
-    </div>
-    <div>
-      <h3>Что такое прибыль с учётом выкупа</h3>
-      <p>Каждый невыкуп стоит вам логистики туда и обратно, а денег не приносит. Прибыль с учётом выкупа показывает, сколько в среднем остаётся с одной продажи, если разложить на неё эти потери. Это самая честная цифра юнит-экономики товара.</p>
-    </div>
-    <div>
-      <h3>Нужно ли давать доступ к кабинету</h3>
+    </details>
+    <details>
+      <summary>Как учитываются невыкупы</summary>
+      <p>Каждый невыкуп стоит вам логистики туда и обратно, а денег не приносит. Эти потери вычитаются из прибыли товара, поэтому в таблице прибыль «с учётом возвратов»: она показывает, сколько товар реально принёс за период.</p>
+    </details>
+    <details>
+      <summary>Нужно ли давать доступ к кабинету</summary>
       <p>Нет. Достаточно скачать отчёт о начислениях в разделе «Финансы» и перетащить его на эту страницу. Если хотите, чтобы данные обновлялись сами, кабинет можно подключить ключом Ozon API с правами только на чтение.</p>
-    </div>
+    </details>
   </section>
 
   <footer class="foot">
@@ -882,6 +907,8 @@ function rebuild() {
   const ds = S.postings.map((p) => p.date).filter(Boolean).sort();
   S.minDate = ds[0] || null; S.maxDate = ds[ds.length - 1] || null;
   S.from = null; S.to = null; S.open.clear();
+  document.body.classList.toggle('has-data', !S.demo);
+  if (S.demo) document.body.classList.remove('show-ways');
   checkReport(lines);
   render();
 }
@@ -930,6 +957,7 @@ const costMap = () => (S.demo ? DEMO_COSTS : API_TOKEN ? Object.assign({}, S.api
 const PARTS = [['commission', 'Комиссия Ozon'], ['logistics', 'Логистика до покупателя'], ['return_logistics', 'Обратная логистика и невыкупы'],
   ['services', 'Приём заказа, курьер, упаковка'], ['acquiring', 'Эквайринг'], ['ads', 'Реклама и продвижение'], ['late', 'Задержка отгрузки'], ['fines', 'Штрафы и утилизация']];
 const feeInfo = new WeakMap();
+const profInfo = new WeakMap(); // product profit cell -> what is already subtracted from it
 const tip = document.getElementById('tip');
 const ledger = document.getElementById('ledger');
 function feeCell(p, div, title) {
@@ -957,6 +985,12 @@ function placeTip(anchor) {
   if (cb.bottom + h + 12 > window.innerHeight && cb.top - rb.top - h - 6 > 0) top = cb.top - rb.top - h - 6;
   tip.style.top = top + 'px';
 }
+function showProfitTip(td) {
+  const inc = profInfo.get(td); if (!inc) return;
+  tip.className = 'tip'; tip.replaceChildren(el('div', 't', 'Из прибыли уже вычтено'));
+  inc.forEach(([label, v]) => { const r = el('div', 'r'); r.append(el('span', '', label), el('span', '', fRub0.format(v))); tip.appendChild(r); });
+  placeTip(td);
+}
 function showHint(th) {
   const hnt = HINTS[th.dataset.tip]; if (!hnt) return;
   tip.className = 'tip text'; tip.replaceChildren(el('div', 't', hnt[0]));
@@ -978,8 +1012,8 @@ function showTip(td) {
   placeTip(td);
 }
 const hideTip = () => { tip.hidden = true; };
-const tipTarget = (e) => e.target.closest('td.fees, th.hint');
-const showAny = (x) => (x.matches('th.hint') ? showHint(x) : showTip(x));
+const tipTarget = (e) => e.target.closest('td.fees, th.hint, td.pcell');
+const showAny = (x) => (x.matches('th.hint') ? showHint(x) : x.matches('td.pcell') ? showProfitTip(x) : showTip(x));
 ledger.addEventListener('mouseover', (e) => { const x = tipTarget(e); if (x) showAny(x); });
 ledger.addEventListener('mouseout', (e) => { const x = tipTarget(e); if (x && !x.contains(e.relatedTarget)) hideTip(); });
 ledger.addEventListener('focusin', (e) => { const x = tipTarget(e); if (x) showAny(x); });
@@ -1226,6 +1260,11 @@ function renderTips(all, rows, prods, T) {
   const RANK = { warn: 0, info: 1, good: 2 };
   tips.sort((a, b) => RANK[a.kind] - RANK[b.kind] || b.weight - a.weight);
   box.replaceChildren();
+  const ht = document.getElementById('heroTips'); ht.replaceChildren();
+  const top = tips.filter((t) => t.kind !== 'good').slice(0, 2);
+  top.forEach((t) => { const a = el('a', 'ht ' + t.kind); a.href = '#tips'; a.append(el('span', '', t.icon), el('span', '', t.title)); ht.appendChild(a); });
+  if (top.length) { const m = el('a', 'more', tips.length > top.length ? `все советы (${Math.min(tips.length, 5)}) ↓` : 'подробнее ↓'); m.href = '#tips'; ht.appendChild(m); }
+  ht.hidden = !top.length;
   tips.slice(0, 5).forEach((t) => {
     const li = el('li', t.kind); li.appendChild(el('span', 'ti', t.icon)); li.appendChild(el('b', '', t.title)); li.appendChild(el('p', '', t.text)); box.appendChild(li);
   });
@@ -1312,7 +1351,7 @@ function render() {
   // ledger
   tbody.replaceChildren();
   const prods = OZ.products(rows, S.names);
-  if (!prods.length) { document.getElementById('tips').hidden = true; const tr = el('tr'); const td = el('td', 'muted', 'За этот период заказов нет.'); td.colSpan = 6; tr.appendChild(td); tbody.appendChild(tr); return; }
+  if (!prods.length) { document.getElementById('tips').hidden = true; document.getElementById('heroTips').hidden = true; const tr = el('tr'); const td = el('td', 'muted', 'За этот период заказов нет.'); td.colSpan = 6; tr.appendChild(td); tbody.appendChild(tr); return; }
   // ads not tied to a product (manual and seller-level ones from the report) go to products in proportion to sales
   const TCa = taxRate(); const shield = TCa.base === 'profit' ? TCa.rate : 0;
   const pool = rows.filter((p) => p.article === '-' && (p.ads || 0) < 0)
@@ -1354,10 +1393,8 @@ function render() {
     } else {
       ps.appendChild(el('b', 'pbig', '—')); ps.appendChild(el('span', 'sub', 'укажите себестоимость →'));
     }
-    if (Math.abs(lossSum) >= 1) ps.appendChild(el('span', 'sub', `в т. ч. невыкупы и возвраты ${fRub0.format(lossSum)}`));
-    if (Math.abs(transit) >= 1) ps.appendChild(el('span', 'sub', `в т. ч. расходы по заказам в пути ${fRub0.format(transit)}`));
-    if (Math.abs(other) >= 1) ps.appendChild(el('span', 'sub', `в т. ч. утилизация и прочее ${fRub0.format(other)}`));
-    if (Math.abs(r.adsSum) >= 1) ps.appendChild(el('span', 'sub', `в т. ч. реклама ${fRub0.format(r.adsSum)}`));
+    const inc = [['Невыкупы и возвраты', lossSum], ['Расходы по заказам в пути', transit], ['Утилизация и прочее', other], ['Реклама', r.adsSum]].filter((x) => Math.abs(x[1]) >= 1);
+    if (inc.length) { pt.classList.add('pcell'); pt.tabIndex = 0; profInfo.set(pt, inc); }
     pt.appendChild(ps); tr.appendChild(pt);
     const sp = el('td', 'c'); sp.appendChild(spark(r.list.concat(r.adRows))); tr.appendChild(sp);
     const bt = el('td'); const bs = el('div', 'stack');
@@ -1410,6 +1447,7 @@ const drop = document.getElementById('drop'), fileIn = document.getElementById('
 function showError(msg) { errEl.textContent = msg; errEl.hidden = !msg; }
 function renderFiles() {
   filesEl.replaceChildren(); filesEl.hidden = !S.reports.length && !S.costFile;
+  if (S.reports.length) filesEl.appendChild(el('span', 'flabel', S.reports.length > 1 ? 'Ваши отчёты:' : 'Ваш отчёт:'));
   if (S.costFile) {
     const c = el('span', 'chipfile', `Себестоимость из Ozon: ${S.costFile.count} товаров`);
     const x = el('button', '', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Скрыть отметку о себестоимости');
@@ -1422,6 +1460,14 @@ function renderFiles() {
     x.addEventListener('click', () => { S.reports.splice(i, 1); S.demo = !S.reports.length; renderFiles(); rebuild(); });
     c.appendChild(x); filesEl.appendChild(c);
   });
+  if (S.reports.length) {
+    const add = el('button', 'fbtn', '+ Загрузить отчёт'); add.type = 'button';
+    add.title = 'Можно добавить отчёт за другой месяц или убрать текущий крестиком';
+    add.addEventListener('click', () => fileIn.click());
+    const api = el('button', 'fbtn', 'Подключить по API'); api.type = 'button';
+    api.addEventListener('click', () => { document.body.classList.add('show-ways'); document.getElementById('ways').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    filesEl.append(add, api);
+  }
 }
 async function addFiles(list) {
   showError('');
