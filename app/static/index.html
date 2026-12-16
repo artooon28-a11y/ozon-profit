@@ -69,6 +69,15 @@
   .adsp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 10px; }
   .adsp-grid label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
   .adsp-grid input { font: inherit; font-size: 15px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; text-align: right; min-width: 0; }
+  .tips { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; display: grid; gap: 14px; }
+  .tips h2 { font-family: var(--f-display); font-weight: 500; font-size: 19px; }
+  .tips .sub { margin-top: 4px; }
+  .tip-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .tip-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; padding: 12px 14px; border-radius: 10px; background: var(--bg); border-left: 4px solid var(--tc, var(--accent)); }
+  .tip-list li.warn { --tc: var(--neg); } .tip-list li.good { --tc: var(--pos); } .tip-list li.info { --tc: var(--muted); }
+  .tip-list .ti { grid-row: span 2; font-size: 18px; line-height: 1.3; }
+  .tip-list b { font-weight: 600; }
+  .tip-list p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
   .fbk { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; display: grid; gap: 12px; }
   .fbk h2 { font-family: var(--f-display); font-weight: 500; font-size: 19px; }
   .fbk .sub { margin-top: 4px; }
@@ -445,6 +454,14 @@
     <div class="tip" id="tip" role="tooltip" hidden></div>
   </section>
 
+
+  <section class="tips" id="tips" aria-labelledby="tips-title" hidden>
+    <div>
+      <h2 id="tips-title">Что стоит сделать</h2>
+      <p class="sub">Выводы по вашим цифрам за выбранный период. Считаются автоматически прямо в браузере — это подсказки, а не финансовая консультация.</p>
+    </div>
+    <ol class="tip-list" id="tipList"></ol>
+  </section>
 
   <section class="fbk" id="feedback" aria-labelledby="fbk-title">
     <div>
@@ -984,6 +1001,109 @@ function renderTrend(all, rows) {
   box.appendChild(svg);
 }
 
+// ===== automatic advice from the period's numbers =====
+function renderTips(all, rows, prods, T) {
+  const box = document.getElementById('tipList'), sec = document.getElementById('tips');
+  const tips = []; // {kind, icon, title, text, weight}
+  const add = (kind, title, text, weight) => tips.push({ kind, title, text, weight, icon: kind === 'warn' ? '⚠️' : kind === 'good' ? '✅' : '💡' });
+  const money = (v) => fRub0.format(Math.round(v));
+  const start = S.from || S.minDate, end = S.to || S.maxDate;
+  const days = start && end ? daysBetween(start, end) + 1 : 0;
+  const PART_NAMES = { commission: 'комиссия Ozon', logistics: 'логистика', return_logistics: 'обратная логистика и невыкупы', services: 'обработка и доставка', acquiring: 'эквайринг', ads: 'реклама', fines: 'штрафы и хранение' };
+  const parts = (list) => { const o = {}; Object.keys(PART_NAMES).forEach((k) => { o[k] = -list.reduce((t, p) => t + (p[k] || 0), 0); }); return o; };
+  const revOf = (r) => r.list.reduce((t, p) => t + Math.max(0, p.realization), 0);
+
+  // 1. no cost price: profit is overstated
+  const noCost = prods.filter((r) => !r.cost_known && r.sales > 0);
+  if (noCost.length) add('warn', `Укажите себестоимость у ${noCost.length} ${noCost.length === 1 ? 'товара' : 'товаров'}`,
+    `Без неё прибыль завышена: ${noCost.slice(0, 3).map((r) => '«' + r.name + '»').join(', ')}${noCost.length > 3 ? ' и др.' : ''}. Введите цену закупки за штуку в последнем столбце таблицы.`, 1e9);
+
+  // 2. loss-making products
+  const shopRev = prods.reduce((t, r) => t + revOf(r), 0);
+  const shopParts = parts(prods.flatMap((r) => r.list.concat(r.adRows || [])));
+  prods.filter((r) => r.cost_known && r.total < -100).forEach((r) => {
+    const pp = parts(r.list.concat(r.adRows || [])); const rev = revOf(r);
+    // the cost that is most above the shop's usual share of sales; otherwise simply the largest one
+    const ranked = Object.entries(pp).map(([k, v]) => [k, v, rev > 0 && shopRev > 0 ? v / rev - shopParts[k] / shopRev : 0]).sort((a, b) => b[2] - a[2]);
+    const top = ranked[0][2] > 0.03 ? ranked[0] : Object.entries(pp).sort((a, b) => b[1] - a[1])[0];
+    const above = ranked[0][2] > 0.03;
+    add('warn', `«${r.name}» в минусе на ${money(-r.total)}`,
+      `${above ? 'Главная причина' : 'Больше всего съедает'} — ${PART_NAMES[top[0]]}: ${money(top[1])}${rev > 0 ? ` (${fPct.format(top[1] / rev)} от продаж${above && shopRev > 0 ? `, в среднем по магазину ${fPct.format(shopParts[top[0]] / shopRev)}` : ''})` : ''}. ` +
+      (top[0] === 'return_logistics' ? 'Разберитесь, почему товар не выкупают: фото, описание, размерная сетка, отзывы.'
+        : top[0] === 'ads' ? 'Снизьте ставки или остановите рекламу этого товара, пока он не выйдет в плюс.'
+        : top[0] === 'logistics' || top[0] === 'services' ? 'Дешёвому товару логистика обходится дорого: попробуйте продавать набором или поднять цену.'
+        : top[0] === 'commission' ? 'Комиссия в этой категории высокая — её нужно закладывать в цену. Посчитайте, при какой цене товар выходит в плюс, или ищите закупку дешевле.'
+        : 'Проверьте цену: возможно, её стоит поднять или пересмотреть закупку.'), -r.total);
+  });
+
+  // 3. low buyout
+  prods.filter((r) => r.buyout != null && r.sales + r.lost >= 5 && r.buyout < 0.75).forEach((r) => {
+    const loss = -r.list.filter((p) => p.status === 'Невыкуп' || p.status === 'Возврат').reduce((t, p) => t + p.profit, 0);
+    if (loss < 100) return;
+    add('warn', `Низкий выкуп у «${r.name}»: ${fPct.format(r.buyout)}`,
+      `Невыкупы и возвраты стоили ${money(loss)}. Посмотрите причины возвратов в кабинете Ozon и отзывы: часто помогает точнее описать размер, материал и комплектацию.`, loss * 0.9);
+  });
+
+  // 4. ads eat the profit
+  const adsAll = -rows.reduce((t, p) => t + (p.ads || 0), 0);
+  if (adsAll > 100 && T.realization > 0) {
+    const drr = adsAll / T.realization;
+    if (T.profit > 0 && adsAll > T.profit * 0.5) add('warn', `Реклама забирает ${fPct.format(adsAll / (T.profit + adsAll))} прибыли`,
+      `На рекламу ушло ${money(adsAll)} — ДРР ${fPct1.format(drr)}. Проверьте, какие кампании приносят заказы, и отключите те, что не окупаются.`, adsAll * 0.5);
+    else if (drr > 0.15) add('info', `ДРР ${fPct1.format(drr)} — выше обычного`, `Для большинства категорий комфортно держать долю рекламы до 10–15% от продаж.`, adsAll * 0.2);
+  }
+
+  // 5. best product
+  const best = prods.filter((r) => r.cost_known && r.total > 0 && revOf(r) > 0).sort((a, b) => b.total - a.total)[0];
+  if (best && prods.length > 1) {
+    const share = T.profit > 0 ? best.total / T.profit : 0;
+    add('good', `«${best.name}» — главный источник прибыли`, `${money(best.total)}${share > 0 && share <= 1 ? ` (${fPct.format(share)} всей прибыли)` : ''} при марже ${fPct1.format(best.total / revOf(best))}. Следите, чтобы он не заканчивался на складе: каждый день без остатка — прямая потеря.`, best.total * 0.3);
+  }
+
+  // 6. trend vs previous period
+  if (days && S.minDate && shift(start, days) >= S.minDate) {
+    const prev = all.filter((p) => p.date >= shift(start, days) && p.date <= shift(start, 1)).reduce((t, p) => t + (p.profit || 0), 0);
+    const diff = T.profit - prev;
+    if (Math.abs(prev) >= 100 && diff < -Math.abs(prev) * 0.15) add('warn', `Прибыль упала на ${money(-diff)} к прошлым ${days} дн.`,
+      `Сравните таблицу товаров за оба периода: выбор дат вверху страницы. Чаще всего причина — упавшие продажи лидера, рост рекламы или невыкупов.`, -diff * 0.7);
+    else if (Math.abs(prev) >= 100 && diff > Math.abs(prev) * 0.15) add('good', `Прибыль выросла на ${money(diff)} к прошлым ${days} дн.`, `Хорошая динамика. Посмотрите, какой товар дал рост, и усильте его: остатки, реклама, отзывы.`, diff * 0.2);
+  }
+
+  // 7. orders in transit
+  const transit = -rows.filter((p) => p.status === 'В пути').reduce((t, p) => t + p.profit, 0);
+  if (transit > 300 && T.profit > 0 && transit > T.profit * 0.1) add('info', `Прибыль за последние дни занижена примерно на ${money(transit)}`,
+    `Это логистика заказов, которые ещё едут к покупателям: деньги за них Ozon начислит после выкупа.`, transit * 0.1);
+
+  // 8. tax: УСН «Доходы» vs «Доходы минус расходы»; НПД limit
+  const TC = taxRate();
+  if (['0.06u', 'p0.15'].includes(S.tax) && T.realization > 0) {
+    const sumTax = (cfg) => OZ.withProfit(S.postings.concat(manualAdRows()), costMap(), cfg)
+      .filter((p) => (!S.from || p.date >= S.from) && (!S.to || p.date <= S.to)).reduce((t, p) => t + p.tax, 0);
+    const t6 = sumTax({ rate: 0.06, base: 'revenue', vat: TC.vat, vatDeduct: TC.vatDeduct });
+    const t15 = Math.max(sumTax({ rate: 0.15, base: 'profit', vat: TC.vat, vatDeduct: TC.vatDeduct }), T.realization * 0.01);
+    const cur = S.tax === '0.06u' ? t6 : t15, alt = S.tax === '0.06u' ? t15 : t6;
+    if (cur - alt > 500) add('info', `На УСН «${S.tax === '0.06u' ? 'Доходы минус расходы' : 'Доходы'}» налог был бы меньше на ${money(cur - alt)}`,
+      `За этот период: ${money(cur)} сейчас против ${money(alt)}. Сменить объект налогообложения можно с начала года; перед решением посчитайте весь год с бухгалтером — у региональных ставок и минимального налога свои правила.`, (cur - alt) * 0.6);
+  }
+  if (['0.04', '0.06'].includes(S.tax) && days >= 14) {
+    const perYear = T.realization / days * 365;
+    if (perYear > 2.4e6 * 0.8) add('warn', `Доход идёт к лимиту самозанятого`, `В пересчёте на год это около ${money(perYear)}, а лимит НПД — 2,4 млн ₽ в год. Заранее подумайте о переходе на ИП, чтобы не потерять статус посреди года.`, 1e8);
+  }
+
+  // 9. thin overall margin
+  if (T.realization > 0 && T.profit > 0 && T.profit / T.realization < 0.1 && !noCost.length) add('warn', `Маржа всего ${fPct1.format(T.profit / T.realization)}`,
+    `С каждых 100 ₽ продаж остаётся меньше 10 ₽: любое подорожание логистики или рост невыкупов уведёт в минус. Пересмотрите цены у товаров с низкой маржой.`, T.realization * 0.05);
+
+  const RANK = { warn: 0, info: 1, good: 2 };
+  tips.sort((a, b) => RANK[a.kind] - RANK[b.kind] || b.weight - a.weight);
+  box.replaceChildren();
+  tips.slice(0, 5).forEach((t) => {
+    const li = el('li', t.kind); li.appendChild(el('span', 'ti', t.icon)); li.appendChild(el('b', '', t.title)); li.appendChild(el('p', '', t.text)); box.appendChild(li);
+  });
+  if (!tips.length) { const li = el('li', 'good'); li.appendChild(el('span', 'ti', '✅')); li.appendChild(el('b', '', 'Явных проблем не видно')); li.appendChild(el('p', '', 'Все товары в плюсе, выкуп и реклама в норме. Загляните сюда после следующего отчёта.')); box.appendChild(li); }
+  sec.hidden = false;
+}
+
 // ===== ad spend outside the report: entered per month, spread evenly over the month's days =====
 const monthDays = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
 function manualAdRows() {
@@ -1063,7 +1183,7 @@ function render() {
   // ledger
   tbody.replaceChildren();
   const prods = OZ.products(rows, S.names);
-  if (!prods.length) { const tr = el('tr'); const td = el('td', 'muted', 'За этот период заказов нет.'); td.colSpan = 6; tr.appendChild(td); tbody.appendChild(tr); return; }
+  if (!prods.length) { document.getElementById('tips').hidden = true; const tr = el('tr'); const td = el('td', 'muted', 'За этот период заказов нет.'); td.colSpan = 6; tr.appendChild(td); tbody.appendChild(tr); return; }
   // ads not tied to a product (manual and seller-level ones from the report) go to products in proportion to sales
   const TCa = taxRate(); const shield = TCa.base === 'profit' ? TCa.rate : 0;
   const pool = rows.filter((p) => p.article === '-' && (p.ads || 0) < 0)
@@ -1077,6 +1197,7 @@ function render() {
     r.adsSum = r.list.reduce((t, p) => t + (p.ads || 0), 0) + r.adRows.reduce((t, x) => t + x.ads, 0);
   });
   prods.sort((x, y) => y.total - x.total);
+  renderTips(all, rows, prods, T);
   prods.forEach((r) => {
     const L = r.last; const per = (k) => (L ? OZ.r2(L[k] / L.qty) : null);
     const tr = el('tr', 'prod' + (S.open.has(r.article) ? ' open' : '')); tr.dataset.article = r.article;
