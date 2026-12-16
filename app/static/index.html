@@ -1062,7 +1062,7 @@ function renderTips(all, rows, prods, T) {
   // 1. no cost price: profit is overstated
   const noCost = prods.filter((r) => !r.cost_known && r.sales > 0);
   if (noCost.length) add('warn', `Укажите себестоимость у ${noCost.length} ${noCost.length === 1 ? 'товара' : 'товаров'}`,
-    `Без неё прибыль завышена: ${noCost.slice(0, 3).map((r) => '«' + r.name + '»').join(', ')}${noCost.length > 3 ? ' и др.' : ''}. Введите цену закупки за штуку в последнем столбце таблицы.`, 1e9);
+    `Без неё прибыль завышена: ${noCost.slice(0, 3).map((r) => '«' + r.name + '»').join(', ')}${noCost.length > 3 ? ' и другие' : ''}. Введите цену закупки за штуку в последнем столбце таблицы.`, 1e9);
 
   // 2. loss-making products
   const shopRev = prods.reduce((t, r) => t + revOf(r), 0);
