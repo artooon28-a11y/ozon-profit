@@ -648,6 +648,7 @@ const OZ = (() => {
     if (g === 'возвраты') return t.includes('вознагражд') ? 'fee' : 'rzNeg';
     if (t.includes('вознагражд') || g.startsWith('вознаграждение')) return 'fee';
     if (t.includes('время на отгрузку') || t.includes('просроченная отгрузка') || t.includes('задержк')) return 'late';
+    if (t.includes('компенсац')) return 'comp'; // Ozon pays for lost or damaged goods
     if (t.includes('эквайринг')) return 'acq';
     if (t.includes('обратная логистика') || (t.includes('возврат') && !t.includes('вознагражд')) || t.includes('невыкуп') || t.includes('отмен')) return 'rlog';
     if (g.includes('реклам') || g.includes('продвиж') || g.includes('маркетинг') || t.includes('отзыв') || t.includes('продвиж') || t.includes('реклам') || t.includes('трафарет')) return 'ads';
@@ -703,7 +704,7 @@ const OZ = (() => {
     for (const l0 of lines) {
       const l = !l0.article && artOf.has(l0.posting) ? Object.assign({}, l0, { article: artOf.get(l0.posting), name: l0.name || nameOf.get(l0.posting) }) : l0;
       const k = l.posting + '|' + (l.article || '-'); let x = P.get(k);
-      if (!x) { x = { posting: l.posting, article: l.article || '-', name: l.name, date: l.date, saleDate: '', qty: 0, rz: 0, rzNeg: 0, fee: 0, log: 0, rlog: 0, acq: 0, svc: 0, ads: 0, fine: 0, late: 0 }; P.set(k, x); }
+      if (!x) { x = { posting: l.posting, article: l.article || '-', name: l.name, date: l.date, saleDate: '', qty: 0, rz: 0, rzNeg: 0, fee: 0, log: 0, rlog: 0, acq: 0, svc: 0, ads: 0, fine: 0, late: 0, comp: 0 }; P.set(k, x); }
       if (!x.name && l.name) x.name = l.name;
       if (l.date > x.date) x.date = l.date;
       const b = l.bucket || bucket(l.group, l.type);
@@ -713,7 +714,7 @@ const OZ = (() => {
     }
     const out = [];
     for (const x of P.values()) {
-      for (const f of ['rz', 'rzNeg', 'fee', 'log', 'rlog', 'acq', 'svc', 'ads', 'fine', 'late']) x[f] = r2(x[f]);
+      for (const f of ['rz', 'rzNeg', 'fee', 'log', 'rlog', 'acq', 'svc', 'ads', 'fine', 'late', 'comp']) x[f] = r2(x[f]);
       const unit = x.qty ? x.rz / x.qty : 0; const retQty = unit ? Math.round(-x.rzNeg / unit) : 0; const netQty = Math.max(0, x.qty - retQty);
       let status;
       if (x.article === '-') status = 'Штраф';
@@ -722,11 +723,12 @@ const OZ = (() => {
       else if (x.rlog < 0) status = 'Невыкуп';
       else if (x.log < 0) status = 'В пути';
       else if (x.fine < 0) status = 'Утилизация';
+      else if (x.comp > 0 && !x.log && !x.svc && !x.acq) status = 'Компенсация';
       else if (x.ads < 0 && !x.svc && !x.acq && !x.late) status = 'Реклама';
       else status = 'В пути'; // only acceptance, drop-off, acquiring or a late fee so far: the order is on its way
-      const realization = r2(x.rz + x.rzNeg); const fees = r2(x.fee + x.log + x.rlog + x.acq + x.svc + x.ads + x.fine + x.late);
+      const realization = r2(x.rz + x.rzNeg); const fees = r2(x.fee + x.log + x.rlog + x.acq + x.svc + x.ads + x.fine + x.late + x.comp);
       out.push({ posting: x.posting, article: x.article, name: x.name, date: x.saleDate || x.date, status, qty: netQty, realization, fees,
-        commission: x.fee, logistics: x.log, return_logistics: x.rlog, acquiring: x.acq, services: x.svc, ads: x.ads, fines: x.fine, late: x.late, payout: r2(realization + fees) });
+        commission: x.fee, logistics: x.log, return_logistics: x.rlog, acquiring: x.acq, services: x.svc, ads: x.ads, fines: x.fine, late: x.late, compensation: x.comp, payout: r2(realization + fees) });
     }
     return out;
   }
@@ -955,7 +957,7 @@ const costMap = () => (S.demo ? DEMO_COSTS : API_TOKEN ? Object.assign({}, S.api
 
 // ===== fee tooltip =====
 const PARTS = [['commission', 'Комиссия Ozon'], ['logistics', 'Логистика до покупателя'], ['return_logistics', 'Обратная логистика и невыкупы'],
-  ['services', 'Приём заказа, курьер, упаковка'], ['acquiring', 'Эквайринг'], ['ads', 'Реклама и продвижение'], ['late', 'Задержка отгрузки'], ['fines', 'Штрафы, хранение и утилизация']];
+  ['services', 'Приём заказа, курьер, упаковка'], ['acquiring', 'Эквайринг'], ['ads', 'Реклама и продвижение'], ['late', 'Задержка отгрузки'], ['fines', 'Штрафы, хранение и утилизация'], ['compensation', 'Компенсация от Ozon']];
 const feeInfo = new WeakMap();
 const profInfo = new WeakMap(); // product profit cell -> what is already subtracted from it
 const tip = document.getElementById('tip');
@@ -1232,6 +1234,11 @@ function renderTips(all, rows, prods, T) {
   if (late > 100) add(T.profit > 0 && late > T.profit * 0.05 ? 'warn' : 'info', `Задержки отгрузки стоили ${money(late)}`,
     `Ozon взял сбор за увеличенное время на отгрузку в ${lateRows.length} ${lateRows.length % 10 === 1 && lateRows.length % 100 !== 11 ? 'заказе' : 'заказах'}${T.profit > 0 ? ` — это ${fPct.format(late / T.profit)} прибыли` : ''}. Отгружайте заказы FBS в рекомендованное время: за быструю отгрузку Ozon, наоборот, снижает тариф.`, late);
 
+  // 6c. compensations from Ozon
+  const compRows = rows.filter((p) => (p.compensation || 0) > 0); const comp = compRows.reduce((t, p) => t + p.compensation, 0);
+  if (comp >= 50) add('good', `Ozon компенсировал ${money(comp)}`,
+    `Это выплаты за потерянные или повреждённые товары (${compRows.length} ${compRows.length % 10 === 1 && compRows.length % 100 !== 11 ? 'начисление' : 'начислений'}). Они уже в прибыли. Если товар потерян, а компенсации нет — напишите в поддержку Ozon.`, comp * 0.2);
+
   // 7. orders in transit
   const transit = -rows.filter((p) => p.status === 'В пути').reduce((t, p) => t + p.profit, 0);
   if (transit > 300 && T.profit > 0 && transit > T.profit * 0.1) add('info', `Прибыль за последние дни занижена примерно на ${money(transit)}`,
@@ -1281,7 +1288,7 @@ function manualAdRows() {
     const amt = +S.adsManual[d.slice(0, 7)] || 0; if (amt <= 0) continue;
     const v = OZ.r2(-amt / monthDays(d.slice(0, 7)));
     out.push({ posting: 'ads-' + d, article: '-', name: 'Реклама вне отчёта', date: d, status: 'Реклама', manual: true, qty: 0,
-      realization: 0, fees: v, commission: 0, logistics: 0, return_logistics: 0, acquiring: 0, services: 0, ads: v, fines: 0, late: 0, payout: v });
+      realization: 0, fees: v, commission: 0, logistics: 0, return_logistics: 0, acquiring: 0, services: 0, ads: v, fines: 0, late: 0, compensation: 0, payout: v });
   }
   return out;
 }
