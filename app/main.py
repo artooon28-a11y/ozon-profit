@@ -170,6 +170,31 @@ def announce_stats():
     log.info("Статистика посещений: https://<ваш-домен>/stats/%s", stats_key())
 
 
+# ---------- search engines ----------
+YANDEX_VERIFICATION = "6802d4ce70aac8f9"
+
+
+@app.get("/yandex_%s.html" % YANDEX_VERIFICATION, response_class=HTMLResponse, include_in_schema=False)
+def yandex_verification():
+    return HTMLResponse('<html>\n    <head>\n        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">\n    </head>\n'
+                        '    <body>Verification: %s</body>\n</html>\n' % YANDEX_VERIFICATION)
+
+
+@app.get("/robots.txt", include_in_schema=False)
+def robots():
+    from fastapi.responses import PlainTextResponse
+    return PlainTextResponse("User-agent: *\nDisallow: /d/\nDisallow: /stats/\nDisallow: /api/\n\n"
+                             "Sitemap: https://seller-profit.online/sitemap.xml\n")
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap():
+    urls = ["", "privacy", "consent", "consent-contact", "terms"]
+    body = "".join(f"<url><loc>https://seller-profit.online/{u}</loc><priority>{'1.0' if not u else '0.3'}</priority></url>" for u in urls)
+    return HTMLResponse('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + body + "</urlset>",
+                        media_type="application/xml")
+
+
 @app.get("/api/version")
 def version():
     return JSONResponse({"version": VERSION}, headers={"Cache-Control": "no-store"})
