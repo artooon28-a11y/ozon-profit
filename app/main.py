@@ -334,7 +334,7 @@ def stats(key: str):
     iss_html = "".join(
         f"<div class=fb><div class=fbh><span>{ISSUE_KINDS.get(k, k)} · {_html.escape(src)} · впервые {_d(f)}, последний раз {_d(l)} · {n} раз</span>"
         f"<form method=post action='{key}/issue/delete'><input type=hidden name=name value=\"{_html.escape(nm)}\"><input type=hidden name=kind value=\"{_html.escape(k)}\">"
-        f"<button>Исправлено</button></form></div><p><b>{_html.escape(nm)}</b></p></div>" for nm, k, src, f, l, n in iss) or "<p class=m>Всё распознаётся.</p>"
+        f"<button>Отметить исправленным</button></form></div><p><span class=wait>Ждёт исправления</span> <b>{_html.escape(nm)}</b></p></div>" for nm, k, src, f, l, n in iss) or "<p class=m>Сейчас всё распознаётся — исправлять нечего.</p>"
     fb_html = "".join(
         f"<div class=fb><div class=fbh><span>{dt.datetime.fromtimestamp(at, MSK).strftime('%d.%m.%Y %H:%M')}"
         f"{' · ' + modes[m] if m in modes else ''}</span><form method=post action='{key}/feedback/{i}/delete' onsubmit=\"return confirm('Удалить это сообщение?')\">"
@@ -367,13 +367,13 @@ body{{margin:0;background:var(--bg);color:var(--fg);font-family:"Golos Text",sys
 .s{{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}} table{{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}}
 h2{{font-size:19px;margin:30px 0 10px}} .fb{{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}}
 .fbh{{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--muted)}} .fb p{{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}}
-.fb .fbc{{color:var(--muted);font-size:14px}} .fb .fbc b{{color:var(--fg)}} .fb form{{margin:0}} .fb button{{font:inherit;font-size:13px;background:none;border:0;color:var(--muted);cursor:pointer;text-decoration:underline}}
+.fb .fbc{{color:var(--muted);font-size:14px}} .wait{{display:inline-block;font-size:12px;color:#b45309;background:rgb(245 158 11 / .14);border-radius:99px;padding:1px 8px;margin-right:6px}} .fb .fbc b{{color:var(--fg)}} .fb form{{margin:0}} .fb button{{font:inherit;font-size:13px;background:none;border:0;color:var(--muted);cursor:pointer;text-decoration:underline}}
 th,td{{padding:8px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}} th:first-child,td:first-child{{text-align:left}} th{{font-size:12px;color:var(--muted);font-weight:500}} td span{{color:var(--muted);font-size:13px}}
 </style></head><body><div class="w"><h1>Статистика</h1>
 <p class="m">За последние 60 дней. Сейчас подключено кабинетов по API: <b>{active}</b>. «Чел.» — разные посетители за день: один человек в разные дни считается заново. Боты не считаются.</p>
 <div class="ks">{cards}</div><div class="s"><table><tr><th>День</th>{head}</tr>{body or '<tr><td colspan=7>Пока нет данных</td></tr>'}</table></div>
 <h2 id="issues">Новое в отчётах Ozon <span class=m>({len(iss)})</span></h2>
-<p class=m>Типы начислений, которые сервис не распознал. Посетители видят пометку «исправим в течение 24 часов» — передайте названия разработчику и нажмите «Исправлено» после исправления.</p>{iss_html}
+<p class=m>Типы начислений, которые сервис не распознал. Все строки здесь — ещё <b>не исправлены</b>: посетители с такими начислениями видят пометку «исправим в течение 24 часов». Передайте названия разработчику, а после исправления нажмите «Отметить исправленным» — строка исчезнет.</p>{iss_html}
 <h2 id="feedback">Предложения посетителей <span class=m>({len(fbs)})</span></h2>{fb_html}</div></body></html>"""
     return HTMLResponse(html, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer"})
 
