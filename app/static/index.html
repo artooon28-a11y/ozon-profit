@@ -131,6 +131,13 @@
   .news-h .linkbtn { margin: 0; font-size: 14px; }
   .news h3 { font-size: 14px; color: var(--muted); font-weight: 500; margin: 14px 0 6px; }
   .news ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14.5px; line-height: 1.5; }
+  .cookie { position: fixed; left: 16px; bottom: 16px; z-index: 49; width: min(420px, calc(100vw - 32px)); box-sizing: border-box; background: var(--panel); color: var(--fg);
+    border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; box-shadow: 0 12px 36px rgb(0 0 0 / .2); font-size: 13.5px; display: grid; gap: 10px; }
+  .cookie[hidden] { display: none; }
+  .cookie p { margin: 0; line-height: 1.5; } .cookie a { color: var(--accent); }
+  .cookie-b { display: flex; gap: 14px; align-items: center; }
+  .cookie .cta { border: 0; cursor: pointer; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 500; border-radius: 8px; padding: 7px 16px; }
+  .cookie .linkbtn { margin: 0; }
   .upd { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 50; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box;
     display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--panel); color: var(--fg); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
     border-radius: var(--r); padding: 12px 16px; box-shadow: 0 12px 36px rgb(0 0 0 / .25); font-size: 14px; }
@@ -401,8 +408,8 @@
         </div>
       </div>
       <div class="fields">
-        <label class="fld">Client-Id<input id="cId" inputmode="numeric" required maxlength="40" placeholder="например, 1234567"></label>
-        <label class="fld">API-ключ<input id="cKey" type="password" required maxlength="200" placeholder="ключ из кабинета"></label>
+        <label class="fld">Client-Id<input id="cId" class="ym-disable-keys" inputmode="numeric" required maxlength="40" placeholder="например, 1234567"></label>
+        <label class="fld">API-ключ<input id="cKey" class="ym-disable-keys" type="password" required maxlength="200" placeholder="ключ из кабинета"></label>
       </div>
       <label class="agree"><input type="checkbox" id="cAgree" required> <span>Даю <a href="/consent" target="_blank">согласие на обработку персональных данных</a> и принимаю <a href="/terms" target="_blank">пользовательское соглашение</a>. Подробнее — в <a href="/privacy" target="_blank">политике</a>.</span></label>
       <button type="submit" class="cta" id="cBtn">Подключить</button>
@@ -420,7 +427,7 @@
     </form>
   </section>
 
-  <section class="apibar" id="apibar" hidden aria-live="polite">
+  <section class="apibar ym-hide-content" id="apibar" hidden aria-live="polite">
     <div class="apibar-main">
       <strong id="apiStatus">Загружаю данные из Ozon…</strong>
       <span class="sub" id="apiMeta"></span>
@@ -433,9 +440,9 @@
     <p class="err" id="apiErr" hidden></p>
   </section>
 
-  <div class="files" id="files" hidden></div>
+  <div class="files ym-hide-content" id="files" hidden></div>
   <p class="err" id="err" role="alert" hidden></p>
-  <div class="notice" id="unknownNote" role="status" hidden></div>
+  <div class="notice ym-hide-content" id="unknownNote" role="status" hidden></div>
   <div class="notice" id="demo">Сейчас показан пример с выдуманными товарами. Загрузите отчёт или подключите кабинет выше, чтобы увидеть свои цифры.</div>
 
   <section class="bar" aria-label="Настройки расчёта">
@@ -451,7 +458,7 @@
     </span>
   </section>
 
-  <section class="hero" id="hero" aria-label="Чистая прибыль за период">
+  <section class="hero ym-hide-content" id="hero" aria-label="Чистая прибыль за период">
     <div>
       <div class="l">Чистая прибыль</div>
       <div class="big" id="heroProfit">—</div>
@@ -465,7 +472,7 @@
     <div class="hero-tips" id="heroTips" hidden></div>
   </section>
 
-  <section class="kpis" id="kpis" aria-label="Итоги за период">
+  <section class="kpis ym-hide-content" id="kpis" aria-label="Итоги за период">
     <div class="kpi"><span class="l">Ozon перечислит</span><span class="v" data-k="payout">—</span><span class="s" data-k="realization"></span></div>
     <div class="kpi kpi-tax"><span class="l">Налог</span><span class="v" data-k="tax">—</span><span class="s" data-k="taxnote"></span>
       <div class="taxset">
@@ -498,7 +505,7 @@
     <div class="kpi"><span class="l">Выкуп</span><span class="v" data-k="buyout">—</span><span class="s" data-k="buyoutnote"></span></div>
   </section>
 
-  <section class="adsp" id="adsPanel" hidden aria-labelledby="ads-title">
+  <section class="adsp ym-hide-content" id="adsPanel" hidden aria-labelledby="ads-title">
     <div class="adsp-h">
       <h2 id="ads-title">Реклама вне отчёта Ozon</h2>
       <button type="button" class="linkbtn" id="adsClose">Готово</button>
@@ -508,7 +515,7 @@
     <p class="sub">Укажите сумму за весь месяц: она распределится по дням месяца, а по товарам — пропорционально их продажам. Суммы хранятся только в этом браузере.</p>
   </section>
 
-  <section class="card" id="ledger">
+  <section class="card ym-hide-content" id="ledger">
     <h2>Товары: чистая прибыль за период</h2>
     <p class="sub">Прибыль по товару уже учитывает невыкупы и возвраты: их логистика вычтена. Нажмите на товар, чтобы увидеть все его заказы; наведите на «Расходы Ozon» в заказе, чтобы увидеть, из чего они состоят.</p>
     <div class="scroll">
@@ -528,7 +535,7 @@
   </section>
 
 
-  <section class="tips" id="tips" aria-labelledby="tips-title" hidden>
+  <section class="tips ym-hide-content" id="tips" aria-labelledby="tips-title" hidden>
     <div>
       <h2 id="tips-title">Что стоит сделать</h2>
       <p class="sub">Выводы по вашим цифрам за выбранный период. Считаются автоматически прямо в браузере — это подсказки, а не финансовая консультация.</p>
@@ -543,7 +550,7 @@
       <p class="sub">Напишите идею или что неудобно — сообщение придёт напрямую автору. Анонимно: имя и почта не нужны. Если захотите ответа, после отправки можно оставить контакт.</p>
     </div>
     <form id="fbForm" novalidate>
-      <textarea id="fbText" maxlength="2000" rows="3" placeholder="Например: хочу видеть прибыль по месяцам, добавьте учёт упаковки…" aria-label="Ваше предложение"></textarea>
+      <textarea id="fbText" class="ym-disable-keys" maxlength="2000" rows="3" placeholder="Например: хочу видеть прибыль по месяцам, добавьте учёт упаковки…" aria-label="Ваше предложение"></textarea>
       <input type="text" id="fbWeb" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp">
       <div class="fbk-row">
         <button type="submit" class="cta" id="fbBtn">Отправить анонимно</button>
@@ -573,6 +580,11 @@
     <div id="newsList"></div>
   </dialog>
 
+  <div class="cookie" id="cookieBar" role="dialog" aria-label="Согласие на Яндекс Метрику" hidden>
+    <p>Мы используем Яндекс Метрику с cookie, чтобы понимать, как сделать сервис удобнее. Ваши цифры, файлы и ключи в неё не попадают. <a href="/privacy#metrika">Подробнее</a></p>
+    <div class="cookie-b"><button type="button" class="cta" id="ckYes">Согласен</button><button type="button" class="linkbtn" id="ckNo">Отказаться</button></div>
+  </div>
+
   <div class="upd" id="updToast" role="status" hidden>
     <span id="updText">Сайт обновился. Обновите страницу, чтобы получить исправления.</span>
     <button type="button" class="cta" id="updBtn">Обновить</button>
@@ -583,7 +595,7 @@
     <form id="fbContact" method="dialog" novalidate>
       <h2 id="fbd-title">Спасибо! Сообщение отправлено</h2>
       <p class="sub">Хотите, чтобы я ответил? Оставьте Telegram, почту или телефон. Это необязательно: сообщение уже дошло.</p>
-      <input id="fbCt" maxlength="200" autocomplete="off" placeholder="@ник в Telegram или почта" aria-label="Контакт для ответа">
+      <input id="fbCt" class="ym-disable-keys" maxlength="200" autocomplete="off" placeholder="@ник в Telegram или почта" aria-label="Контакт для ответа">
       <label class="agree"><input type="checkbox" id="fbCtAgree"> <span>Даю <a href="/consent-contact" target="_blank">согласие на обработку контакта</a> для ответа</span></label>
       <p class="sub bad" id="fbCtErr" role="alert" hidden></p>
       <div class="fbd-row">
@@ -621,7 +633,7 @@
     </div>
     <p>Как считается: «Ozon перечислит» — сумма всех строк отчёта. Налог считается по выбранной системе: от цены продажи или, для УСН «Доходы минус расходы», от разницы доходов и расходов. Себестоимость вычитается только у выкупленных заказов. Невыкуп — заказ с обратной логистикой без продажи; «в пути» — заказ, по которому пока списан только эквайринг или доставка.</p>
     <p>Неофициальный инструмент, не связан с Ozon. Расчёт ориентировочный и не заменяет бухгалтерию.</p>
-    <p class="legal"><a href="#" id="newsLink">Что нового</a><a href="#feedback">Предложить улучшение</a><a href="/privacy">Политика обработки персональных данных</a><a href="/consent">Согласие на обработку данных</a><a href="/terms">Пользовательское соглашение</a></p>
+    <p class="legal"><a href="#" id="newsLink">Что нового</a><a href="#" id="cookieLink">Настройки cookie</a><a href="#feedback">Предложить улучшение</a><a href="/privacy">Политика обработки персональных данных</a><a href="/consent">Согласие на обработку данных</a><a href="/terms">Пользовательское соглашение</a></p>
   </footer>
 </div>
 
@@ -1416,7 +1428,7 @@ function render() {
     const bt = el('td'); const bs = el('div', 'stack');
     bs.appendChild(el('b', '', r.buyout == null ? '—' : fPct.format(r.buyout))); bs.appendChild(el('span', 'sub', `${r.sales} из ${r.sales + r.lost}`));
     bt.appendChild(bs); tr.appendChild(bt);
-    const ct = el('td'); const inp = el('input', 'costin' + (r.cost_known ? '' : ' missing'));
+    const ct = el('td'); const inp = el('input', 'costin ym-disable-keys' + (r.cost_known ? '' : ' missing'));
     inp.type = 'number'; inp.min = '0'; inp.step = '1'; inp.inputMode = 'decimal'; inp.placeholder = 'введите';
     inp.id = 'cost-' + r.article; inp.dataset.article = r.article; inp.setAttribute('aria-label', 'Себестоимость за штуку: ' + r.name);
     const cm = costMap(); if (cm[r.article] != null && cm[r.article] !== '') inp.value = cm[r.article];
@@ -1733,6 +1745,35 @@ const CHANGELOG = [
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
   document.getElementById('updBtn').addEventListener('click', () => location.reload());
   document.getElementById('updLater').addEventListener('click', () => { toast.hidden = true; dismissed = true; });
+})();
+
+// ===== Яндекс Метрика: only after consent, never on personal dashboards; seller data is hidden from Webvisor =====
+(() => {
+  const ID = 115169037;
+  const bar = document.getElementById('cookieBar');
+  const get = () => { try { return localStorage.getItem('ozp.metrika'); } catch { return null; } };
+  const put = (v) => { try { localStorage.setItem('ozp.metrika', v); } catch { /* private mode */ } };
+  const personal = location.pathname.startsWith('/d/');
+  let loaded = false;
+  const load = () => {
+    if (loaded || personal) return; loaded = true;
+    (function (m, e, t, r, i, k, a) {
+      m[i] = m[i] || function () { (m[i].a = m[i].a || []).push(arguments); };
+      m[i].l = 1 * new Date();
+      for (let j = 0; j < document.scripts.length; j++) { if (document.scripts[j].src === r) return; }
+      k = e.createElement(t); a = e.getElementsByTagName(t)[0]; k.async = 1; k.src = r; a.parentNode.insertBefore(k, a);
+    })(window, document, 'script', 'https://mc.yandex.ru/metrika/tag.js?id=' + ID, 'ym');
+    ym(ID, 'init', { ssr: true, webvisor: true, clickmap: true, ecommerce: 'dataLayer', referrer: document.referrer, url: location.href, accurateTrackBounce: true, trackLinks: true });
+  };
+  if (personal) document.getElementById('cookieLink').hidden = true;
+  else if (get() === 'yes') load(); else if (get() !== 'no') bar.hidden = false;
+  document.getElementById('ckYes').addEventListener('click', () => { put('yes'); bar.hidden = true; load(); });
+  document.getElementById('ckNo').addEventListener('click', () => { put('no'); bar.hidden = true; });
+  document.getElementById('cookieLink').addEventListener('click', (e) => {
+    e.preventDefault();
+    if (get() === 'yes') { put('no'); location.reload(); } // turning it off: reload so the counter stops
+    else bar.hidden = false;
+  });
 })();
 
 rebuild();
