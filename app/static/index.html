@@ -955,7 +955,7 @@ const costMap = () => (S.demo ? DEMO_COSTS : API_TOKEN ? Object.assign({}, S.api
 
 // ===== fee tooltip =====
 const PARTS = [['commission', 'Комиссия Ozon'], ['logistics', 'Логистика до покупателя'], ['return_logistics', 'Обратная логистика и невыкупы'],
-  ['services', 'Приём заказа, курьер, упаковка'], ['acquiring', 'Эквайринг'], ['ads', 'Реклама и продвижение'], ['late', 'Задержка отгрузки'], ['fines', 'Штрафы и утилизация']];
+  ['services', 'Приём заказа, курьер, упаковка'], ['acquiring', 'Эквайринг'], ['ads', 'Реклама и продвижение'], ['late', 'Задержка отгрузки'], ['fines', 'Штрафы, хранение и утилизация']];
 const feeInfo = new WeakMap();
 const profInfo = new WeakMap(); // product profit cell -> what is already subtracted from it
 const tip = document.getElementById('tip');
