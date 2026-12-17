@@ -118,7 +118,14 @@ class OzonClient:
     # ---------- finance ----------
     async def accrual_types(self) -> dict[int, str]:
         j = await self.post(PATH_ACCRUAL_TYPES, {})
-        return {int(t.get("id") or 0): (t.get("name") or t.get("description") or "") for t in j.get("accrual_types") or []}
+        # name is a code like «LastMileCourier», description the Russian text sellers see: show the Russian one,
+        # keep the code after it for classification
+        out = {}
+        for t in j.get("accrual_types") or []:
+            code, desc = (t.get("name") or "").strip(), (t.get("description") or "").strip()
+            ru = desc if re.search(r"[а-яё]", desc, re.I) else ""
+            out[int(t.get("id") or 0)] = f"{ru} [{code}]" if ru and code else (ru or code or desc)
+        return out
 
     async def accruals_day(self, day: dt.date) -> list[dict]:
         out, last_id = [], ""
@@ -156,7 +163,13 @@ def _num(m) -> float:
         return 0.0
 
 
-KNOWN_SVC = re.compile(r"обработк|доставк|упаковк|пересч[её]т|при[её]м|сборк|кросс-?док|drop-?off|pick-?up|курьер|магистрал|миля|сортировк|перевозк|транзит|забор|программы партн|балл|компенсац|корректировк|выручка|прочие начисления", re.I)
+KNOWN_SVC = re.compile(r"обработк|доставк|упаковк|пересч[её]т|при[её]м|сборк|кросс-?док|drop-?off|pick-?up|курьер|магистрал|миля|сортировк|перевозк|транзит|забор|программы партн|балл|компенсац|корректировк|выручка|прочие начисления"
+                       r"|packag|packing|dropoff|pickup|sorting|processing|acceptance|crossdock|delivery|handover|courier|transit|recalc|compensation|bonus", re.I)
+
+
+def display_name(tname: str) -> str:
+    """«Доставка до места выдачи [DeliveryToHandoverPlaceByOzon]» -> the Russian part for the page."""
+    return re.sub(r"\s*\[[^\]]*\]$", "", tname or "") or tname
 
 
 def is_unknown(name: str) -> bool:
@@ -167,21 +180,19 @@ def is_unknown(name: str) -> bool:
 def type_bucket(name: str) -> str:
     """Accrual type name (Russian names from /v1/finance/accrual/types, or old English codes) -> page bucket."""
     n = (name or "").lower()
-    if "вознагражд" in n or "комисси" in n:  # before «возврат»: «Возврат вознаграждения» is commission
+    if any(k in n for k in ("вознагражд", "комисси", "commission", "reward")):  # before «возврат»: «Возврат вознаграждения» is commission
         return "fee"
-    if "время на отгрузку" in n or "просроченная отгрузка" in n or "задержк" in n:
+    if any(k in n for k in ("время на отгрузку", "просроченная отгрузка", "задержк", "delay", "lateshipment", "shipmentdelay")):
         return "late"
     if "эквайринг" in n or "acquiring" in n:
         return "acq"
-    if ("обратн" in n or "возврат" in n or "невыкуп" in n or "отмен" in n or "return" in n or "notdeliv" in n) and "реклам" not in n:
+    if any(k in n for k in ("обратн", "возврат", "невыкуп", "отмен", "return", "notdeliv", "cancel", "reverse")) and "реклам" not in n:
         return "rlog"
-    if any(k in n for k in ("реклам", "продвиж", "маркетинг", "трафарет", "за клик", "за заказ", "отзыв", "premium", "costperclick", "promotion")):
+    if any(k in n for k in ("реклам", "продвиж", "маркетинг", "трафарет", "за клик", "за заказ", "отзыв", "premium", "costperclick", "promotion", "advert", "review")):
         return "ads"
-    if any(k in n for k in ("штраф", "утилизац", "жалоб", "индекс ошибок", "хранени", "размещени", "fine", "penalty", "storage", "disposal")):
+    if any(k in n for k in ("штраф", "утилизац", "жалоб", "индекс ошибок", "хранени", "размещени", "fine", "penalty", "storage", "disposal", "placement", "utiliz")):
         return "fine"
-    if "вознагражд" in n or "комисси" in n:
-        return "fee"
-    if any(k in n for k in ("логистик", "доставк", "магистрал", "миля", "курьер", "logistic", "directflow", "delivto")):
+    if any(k in n for k in ("логистик", "доставк", "магистрал", "миля", "курьер", "logistic", "directflow", "delivto", "lastmile", "delivery", "handover", "courier")):
         return "log"
     return "svc"
 
@@ -213,8 +224,8 @@ def to_lines(accruals: list[dict], types: dict[int, str], sku_to_offer: dict[str
                 parts.append((art, bucket, amount, revenue, qty, tname))
 
         def fee(art, f):
-            tname = types.get(int(f.get("type_id") or 0), "") or f"Начисление {f.get('type_id')}"
-            add(art, type_bucket(tname), _num(f.get("accrued")), tname=tname)
+            full = types.get(int(f.get("type_id") or 0), "") or f"Начисление {f.get('type_id')}"
+            add(art, type_bucket(full), _num(f.get("accrued")), tname=full)
 
         if cat == "POSTING":
             for pr in (a.get("posting") or {}).get("products") or []:
@@ -265,7 +276,7 @@ def to_lines(accruals: list[dict], types: dict[int, str], sku_to_offer: dict[str
             lines.append({"unknown": True} if unk else {})
             lines[-1].update({
                 "id": unit or key, "posting": key, "date": date,
-                "group": group, "type": tname, "bucket": bucket, "revenue": revenue,
+                "group": group, "type": display_name(tname), "bucket": bucket, "revenue": revenue,
                 "article": art, "name": names.get(art, ""),
                 "qty": qty if revenue else 0, "amount": round(amount, 2),
             })
