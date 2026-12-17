@@ -223,6 +223,12 @@
   .field select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
   .field input[type=date], .field select, .field input[type=number] { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 8px; color: var(--fg); }
   .field input[type=number] { width: 4.5em; }
+  .taxset { display: grid; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .taxset .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; font-size: 12px; }
+  .taxset .field[hidden] { display: none; }
+  .taxset select { width: 100%; font: inherit; font-size: 12.5px; padding: 4px 6px; }
+  .taxset #customWrap { grid-template-columns: auto 1fr; align-items: center; }
+  @media (max-width: 560px) { .kpi-tax { grid-column: span 2; } }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .seg button { border: 0; background: var(--panel); padding: 6px 12px; cursor: pointer; font-size: 14px; }
   .seg button + button { border-left: 1px solid var(--line); }
@@ -433,27 +439,6 @@
   <div class="notice" id="demo">Сейчас показан пример с выдуманными товарами. Загрузите отчёт или подключите кабинет выше, чтобы увидеть свои цифры.</div>
 
   <section class="bar" aria-label="Настройки расчёта">
-    <label class="field">Налог
-      <select id="tax">
-        <option value="0.04">НПД 4% (продажи физлицам)</option>
-        <option value="0.06">НПД 6% (продажи юрлицам)</option>
-        <option value="0.06u">УСН «Доходы» 6%</option>
-        <option value="0.01">УСН «Доходы» 1% (льготная ставка)</option>
-        <option value="p0.15">УСН «Доходы минус расходы» 15%</option>
-        <option value="p0.05">УСН «Доходы минус расходы» 5% (льготная ставка)</option>
-        <option value="custom">Своя ставка</option>
-      </select>
-    </label>
-    <label class="field" id="vatWrap">НДС
-      <select id="vat">
-        <option value="0">Без НДС</option>
-        <option value="0.05">5% (УСН, без вычетов)</option>
-        <option value="0.07">7% (УСН, без вычетов)</option>
-        <option value="0.1">10% (с вычетом НДС Ozon)</option>
-        <option value="0.22">22% (с вычетом НДС Ozon)</option>
-      </select>
-    </label>
-    <label class="field" id="customWrap" hidden><input type="number" id="taxCustom" min="0" max="30" step="0.1" value="4"> % от выручки</label>
     <span class="field">Период
       <input type="date" id="from" aria-label="С даты">
       <span>—</span>
@@ -482,7 +467,31 @@
 
   <section class="kpis" id="kpis" aria-label="Итоги за период">
     <div class="kpi"><span class="l">Ozon перечислит</span><span class="v" data-k="payout">—</span><span class="s" data-k="realization"></span></div>
-    <div class="kpi"><span class="l">Налог</span><span class="v" data-k="tax">—</span><span class="s" data-k="taxnote"></span></div>
+    <div class="kpi kpi-tax"><span class="l">Налог</span><span class="v" data-k="tax">—</span><span class="s" data-k="taxnote"></span>
+      <div class="taxset">
+        <label class="field">Система
+          <select id="tax">
+            <option value="0.04">НПД 4% (продажи физлицам)</option>
+            <option value="0.06">НПД 6% (продажи юрлицам)</option>
+            <option value="0.06u">УСН «Доходы» 6%</option>
+            <option value="0.01">УСН «Доходы» 1% (льготная ставка)</option>
+            <option value="p0.15">УСН «Доходы минус расходы» 15%</option>
+            <option value="p0.05">УСН «Доходы минус расходы» 5% (льготная ставка)</option>
+            <option value="custom">Своя ставка</option>
+          </select>
+        </label>
+        <label class="field" id="vatWrap">НДС
+          <select id="vat">
+            <option value="0">Без НДС</option>
+            <option value="0.05">5% (УСН, без вычетов)</option>
+            <option value="0.07">7% (УСН, без вычетов)</option>
+            <option value="0.1">10% (с вычетом НДС Ozon)</option>
+            <option value="0.22">22% (с вычетом НДС Ozon)</option>
+          </select>
+        </label>
+        <label class="field" id="customWrap" hidden><input type="number" id="taxCustom" min="0" max="30" step="0.1" value="4"> % от выручки</label>
+      </div>
+    </div>
     <div class="kpi" id="vatKpi" hidden><span class="l">НДС к уплате</span><span class="v" data-k="vat">—</span><span class="s" data-k="vatnote"></span></div>
     <div class="kpi"><span class="l">Реклама</span><span class="v" data-k="ads">—</span><span class="s" data-k="adsnote"></span><button type="button" class="linkbtn" id="adsOpen" aria-expanded="false" aria-controls="adsPanel">+ реклама вне отчёта</button></div>
     <div class="kpi"><span class="l">Себестоимость проданного</span><span class="v" data-k="cost">—</span><span class="s" data-k="costnote"></span></div>
