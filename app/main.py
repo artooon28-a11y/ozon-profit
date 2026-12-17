@@ -171,7 +171,7 @@ def announce_stats():
 
 
 # ---------- search engines ----------
-YANDEX_VERIFICATION = "6802d4ce70aac8f9"
+YANDEX_VERIFICATION = "ce4a8563e8d0d592"
 
 
 @app.get("/yandex_%s.html" % YANDEX_VERIFICATION, response_class=HTMLResponse, include_in_schema=False)
