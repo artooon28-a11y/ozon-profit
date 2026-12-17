@@ -367,13 +367,25 @@ body{{margin:0;background:var(--bg);color:var(--fg);font-family:"Golos Text",sys
 .s{{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}} table{{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}}
 h2{{font-size:19px;margin:30px 0 10px}} .fb{{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}}
 .fbh{{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--muted)}} .fb p{{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}}
-.fb .fbc{{color:var(--muted);font-size:14px}} .wait{{display:inline-block;font-size:12px;color:#b45309;background:rgb(245 158 11 / .14);border-radius:99px;padding:1px 8px;margin-right:6px}} .fb .fbc b{{color:var(--fg)}} .fb form{{margin:0}} .fb button{{font:inherit;font-size:13px;background:none;border:0;color:var(--muted);cursor:pointer;text-decoration:underline}}
+.fb .fbc{{color:var(--muted);font-size:14px}} .copyall{{font:inherit;font-size:14px;cursor:pointer;border:1px solid var(--accent);color:var(--accent);background:none;border-radius:8px;padding:6px 14px}} #issText{{width:100%;min-height:120px;font:inherit;font-size:13px}}
+.wait{{display:inline-block;font-size:12px;color:#b45309;background:rgb(245 158 11 / .14);border-radius:99px;padding:1px 8px;margin-right:6px}} .fb .fbc b{{color:var(--fg)}} .fb form{{margin:0}} .fb button{{font:inherit;font-size:13px;background:none;border:0;color:var(--muted);cursor:pointer;text-decoration:underline}}
 th,td{{padding:8px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}} th:first-child,td:first-child{{text-align:left}} th{{font-size:12px;color:var(--muted);font-weight:500}} td span{{color:var(--muted);font-size:13px}}
 </style></head><body><div class="w"><h1>Статистика</h1>
 <p class="m">За последние 60 дней. Сейчас подключено кабинетов по API: <b>{active}</b>. «Чел.» — разные посетители за день: один человек в разные дни считается заново. Боты не считаются.</p>
 <div class="ks">{cards}</div><div class="s"><table><tr><th>День</th>{head}</tr>{body or '<tr><td colspan=7>Пока нет данных</td></tr>'}</table></div>
 <h2 id="issues">Новое в отчётах Ozon <span class=m>({len(iss)})</span></h2>
+{f"<p><button type=button class=copyall id=copyIss>Скопировать все названия</button> <span class=m id=copyMsg></span></p><textarea id=issText hidden readonly>{_html.escape(chr(10).join(nm for nm, *_ in iss))}</textarea>" if iss else ""}
 <p class=m>Типы начислений, которые сервис не распознал. Все строки здесь — ещё <b>не исправлены</b>: посетители с такими начислениями видят пометку «исправим в течение 24 часов». Передайте названия разработчику, а после исправления нажмите «Отметить исправленным» — строка исчезнет.</p>{iss_html}
+<script>
+(() => {{
+  const b = document.getElementById('copyIss'); if (!b) return;
+  const ta = document.getElementById('issText'), msg = document.getElementById('copyMsg');
+  b.addEventListener('click', async () => {{
+    try {{ await navigator.clipboard.writeText(ta.value); msg.textContent = 'Скопировано: ' + ta.value.split('\\n').length + ' шт. Вставьте в сообщение разработчику.'; }}
+    catch (e) {{ ta.hidden = false; ta.focus(); ta.select(); msg.textContent = 'Выделил текст ниже — нажмите Ctrl+C (Cmd+C на Маке).'; }}
+  }});
+}})();
+</script>
 <h2 id="feedback">Предложения посетителей <span class=m>({len(fbs)})</span></h2>{fb_html}</div></body></html>"""
     return HTMLResponse(html, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer"})
 
