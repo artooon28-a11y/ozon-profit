@@ -35,6 +35,8 @@ TG_USERNAME = os.environ.get("TG_USERNAME", "").lstrip("@").strip()
 MONTHS_BACK = int(os.environ.get("MONTHS_BACK", "3"))
 CACHE_HOURS = float(os.environ.get("CACHE_HOURS", "6"))
 MIN_REFRESH_SECONDS = 300
+# cached dashboards made by an older version of the accrual parser are refetched once, so fixes reach users at once
+PARSER_VERSION = hashlib.sha256((Path(__file__).parent / "ozon.py").read_bytes()).hexdigest()[:12]
 INDEX = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
 # changes whenever the page changes: open tabs compare it with /api/version and offer to reload
 VERSION = hashlib.sha256(INDEX.encode()).hexdigest()[:12]
@@ -488,6 +490,7 @@ async def sync(token: str, client_id: str, api_key: str) -> dict:
         except sqlite3.Error:
             log.exception("issue record failed")
     data = {
+        "parser": PARSER_VERSION,
         "fetched_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "period": [first.isoformat(), today.isoformat()],
         "lines": lines,
@@ -504,7 +507,7 @@ async def data(token: str, refresh: int = 0):
     async with _locks[h(token)]:
         client_id, api_key, fetched_at, cache = load(token)
         age = time.time() - (fetched_at or 0)
-        stale = cache is None or age > CACHE_HOURS * 3600
+        stale = cache is None or age > CACHE_HOURS * 3600 or cache.get("parser") != PARSER_VERSION
         if cache is not None and (not refresh or age < MIN_REFRESH_SECONDS) and not stale:
             return JSONResponse(cache, headers={"Cache-Control": "no-store"})
         try:
