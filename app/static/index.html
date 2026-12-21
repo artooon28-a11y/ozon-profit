@@ -672,13 +672,13 @@ const OZ = (() => {
     if (t.includes('компенсац')) return 'comp'; // Ozon pays for lost or damaged goods
     if (t.includes('эквайринг')) return 'acq';
     if (t.includes('обратная логистика') || (t.includes('возврат') && !t.includes('вознагражд')) || t.includes('невыкуп') || t.includes('отмен')) return 'rlog';
-    if (g.includes('реклам') || g.includes('продвиж') || g.includes('маркетинг') || t.includes('отзыв') || t.includes('продвиж') || t.includes('реклам') || t.includes('трафарет')) return 'ads';
+    if (g.includes('реклам') || g.includes('продвиж') || g.includes('маркетинг') || t.includes('отзыв') || t.includes('продвиж') || t.includes('реклам') || t.includes('трафарет') || t.includes('за клик') || t.includes('за заказ') || t.includes('за показ')) return 'ads';
     if (g === 'услуги доставки' || t === 'логистика' || t.includes('силами ozon')) return 'log';
     if (g === 'штрафы' || t.includes('штраф') || t.includes('утилизац') || t.includes('жалоб') || t.includes('индекс ошибок') || t.includes('хранени') || t.includes('размещени')) return 'fine';
     return 'svc';
   }
   // service names that may fall to «прочие услуги» on purpose; anything else that lands there is new to us
-  const KNOWN_SVC = /обработк|доставк|упаковк|пересч[её]т|при[её]м|сборк|кросс-?док|drop-?off|pick-?up|курьер|магистрал|миля|сортировк|перевозк|транзит|забор|программы партн|балл|компенсац|корректировк/;
+  const KNOWN_SVC = /страхов|обработк|доставк|упаковк|пересч[её]т|при[её]м|сборк|кросс-?док|drop-?off|pick-?up|курьер|магистрал|миля|сортировк|перевозк|транзит|забор|программы партн|балл|компенсац|корректировк/;
   function unknownTypes(lines) {
     const out = new Set();
     for (const l of lines) {
