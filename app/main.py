@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -61,7 +62,18 @@ def db() -> sqlite3.Connection:
     if "consent_version" not in cols:
         con.execute("ALTER TABLE connections ADD COLUMN consent_version TEXT")
         con.execute("ALTER TABLE connections ADD COLUMN consent_at REAL")
+    if "client_hash" not in cols:  # lets us tell one cabinet from another without storing the Client-Id in clear
+        con.execute("ALTER TABLE connections ADD COLUMN client_hash TEXT")
+        for tok, cid in con.execute("SELECT token_hash, client_id_enc FROM connections").fetchall():
+            try:
+                con.execute("UPDATE connections SET client_hash = ? WHERE token_hash = ?", (client_hash(FERNET.decrypt(cid).decode()), tok))
+            except Exception:  # unreadable row: leave it
+                pass
     return con
+
+
+def client_hash(client_id: str) -> str:
+    return hmac.new(os.environ["FERNET_KEY"].encode(), client_id.strip().encode(), hashlib.sha256).hexdigest()
 
 
 def h(token: str) -> str:
@@ -120,7 +132,7 @@ def page() -> HTMLResponse:
 # own visits do not count); «unique today» is a mark the visitor's browser keeps, nothing about the visitor reaches us.
 BOT_RE = ("bot", "crawl", "spider", "slurp", "preview", "headless", "curl", "wget", "python", "monitor", "lighthouse")
 MSK = dt.timezone(dt.timedelta(hours=3), 'MSK')  # the server container runs in UTC; show Moscow time
-EVENTS = {"home", "dashboard", "file", "api_connect", "feedback", "share_vk", "share_tg", "share_wa", "share_ig", "share_copy"}
+EVENTS = {"home", "dashboard", "file", "api_connect", "api_reconnect", "feedback", "share_vk", "share_tg", "share_wa", "share_ig", "share_copy"}
 
 
 def stats_db() -> sqlite3.Connection:
@@ -338,7 +350,8 @@ def stats(key: str):
     since = (dt.datetime.now(MSK).date() - dt.timedelta(days=59)).isoformat()
     with stats_db() as con:
         rows = con.execute("SELECT day, event, hits, uniq FROM stats WHERE day >= ? ORDER BY day DESC", (since,)).fetchall()
-        active = con.execute("SELECT COUNT(*) FROM connections").fetchone()[0]
+        active = con.execute("SELECT COUNT(DISTINCT COALESCE(client_hash, token_hash)) FROM connections").fetchone()[0]
+        links = con.execute("SELECT COUNT(*) FROM connections").fetchone()[0]
         fb_table(con)
         fbs = con.execute("SELECT id, at, text, mode, contact FROM feedback ORDER BY at DESC LIMIT 200").fetchall()
         issues_table(con)
@@ -397,7 +410,7 @@ th,td{{padding:8px 12px;border-bottom:1px solid var(--line);text-align:right;whi
   show();
 }})();
 </script>
-<p class="m">За последние 60 дней. Сейчас подключено кабинетов по API: <b>{active}</b>. «Чел.» — разные посетители за день: один человек в разные дни считается заново. Боты не считаются.</p>
+<p class="m">За последние 60 дней. Сейчас подключено кабинетов по API: <b>{active}</b>{f" (личных ссылок: {links} — часть кабинетов подключали несколько раз до 21.12.2026)" if links > active else ""}. «Подключили API» — новые кабинеты; повторное подключение того же кабинета не считается. «Чел.» — разные посетители за день: один человек в разные дни считается заново. Боты не считаются.</p>
 <div class="ks">{cards}</div><div class="s"><table><tr><th>День</th>{head}</tr>{body or '<tr><td colspan=7>Пока нет данных</td></tr>'}</table></div>
 <h2 id="issues">Новое в отчётах Ozon <span class=m>({len(iss)})</span></h2>
 {f"<p><button type=button class=copyall id=copyIss>Скопировать все названия</button> <span class=m id=copyMsg></span></p><textarea id=issText hidden readonly>{_html.escape(chr(10).join(nm for nm, *_ in iss))}</textarea>" if iss else ""}
@@ -484,12 +497,16 @@ async def connect(body: ConnectIn, request: Request):
     finally:
         await client.close()
     token = secrets.token_urlsafe(24)
+    ch = client_hash(body.client_id)
     with db() as con:
         now = time.time()
-        con.execute("INSERT INTO connections (token_hash, client_id_enc, api_key_enc, created_at, fetched_at, cache_enc, consent_version, consent_at)"
-                    " VALUES (?,?,?,?,?,?,?,?)",
-                    (h(token), enc(body.client_id.strip()), enc(body.api_key.strip()), now, None, None, CONSENT_VERSION, now))
-    count("api_connect", request)
+        # one cabinet = one connection: a new connection replaces the old one (its link and key are removed)
+        existed = con.execute("SELECT COUNT(*) FROM connections WHERE client_hash = ?", (ch,)).fetchone()[0]
+        con.execute("DELETE FROM connections WHERE client_hash = ?", (ch,))
+        con.execute("INSERT INTO connections (token_hash, client_id_enc, api_key_enc, created_at, fetched_at, cache_enc, consent_version, consent_at, client_hash)"
+                    " VALUES (?,?,?,?,?,?,?,?,?)",
+                    (h(token), enc(body.client_id.strip()), enc(body.api_key.strip()), now, None, None, CONSENT_VERSION, now, ch))
+    count("api_reconnect" if existed else "api_connect", request)
     return {"token": token}
 
 
