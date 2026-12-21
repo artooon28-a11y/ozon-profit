@@ -116,13 +116,11 @@ def page() -> HTMLResponse:
 
 
 # ---------- anonymous visit statistics ----------
-# Only daily totals are stored. A visitor is recognised within one day by a hash of IP + browser with a random salt
-# that lives only in memory and changes every day, so nothing stored can be traced back to a person.
-BOT_RE = ("bot", "crawl", "spider", "slurp", "preview", "headless", "curl", "wget", "python", "monitor")
+# Only daily totals are stored. Page views are counted by the page itself (so link previews, bots and the owner's
+# own visits do not count); «unique today» is a mark the visitor's browser keeps, nothing about the visitor reaches us.
+BOT_RE = ("bot", "crawl", "spider", "slurp", "preview", "headless", "curl", "wget", "python", "monitor", "lighthouse")
 MSK = dt.timezone(dt.timedelta(hours=3), 'MSK')  # the server container runs in UTC; show Moscow time
 EVENTS = {"home", "dashboard", "file", "api_connect", "feedback", "share_vk", "share_tg", "share_wa", "share_ig", "share_copy"}
-_seen: dict[str, set] = {}
-_salt: dict[str, bytes] = {}
 
 
 def stats_db() -> sqlite3.Connection:
@@ -131,24 +129,14 @@ def stats_db() -> sqlite3.Connection:
     return con
 
 
-def count(event: str, request: Request | None = None) -> None:
+def count(event: str, request: Request | None = None, uniq: bool = False) -> None:
     if event not in EVENTS:
         return
     ua = (request.headers.get("user-agent", "") if request else "").lower()
     if request is not None and (not ua or any(b in ua for b in BOT_RE)):
         return
     day = dt.datetime.now(MSK).date().isoformat()
-    for d in list(_seen):  # forget previous days completely
-        if d != day:
-            _seen.pop(d, None); _salt.pop(d, None)
-    new = 0
-    if request is not None:
-        salt = _salt.setdefault(day, secrets.token_bytes(16))
-        ip = request.client.host if request.client else ""
-        fp = hashlib.sha256(salt + f"{ip}|{ua}|{event}".encode()).hexdigest()[:16]
-        seen = _seen.setdefault(day, set())
-        if fp not in seen:
-            seen.add(fp); new = 1
+    new = 1 if uniq else 0
     try:
         with stats_db() as con:
             con.execute("INSERT INTO stats (day, event, hits, uniq) VALUES (?,?,1,?) "
@@ -201,19 +189,19 @@ def version():
 
 
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request):
-    count("home", request)
+def index():
     return page()
 
 
 class EventIn(BaseModel):
     name: str = Field(max_length=20)
+    uniq: bool = False  # the browser says this is its first such visit today
 
 
 @app.post("/api/event", status_code=204)
 def event(body: EventIn, request: Request):
-    if body.name == "file" or body.name.startswith("share_"):
-        count(body.name, request)
+    if body.name in ("home", "dashboard", "file") or body.name.startswith("share_"):
+        count(body.name, request, uniq=body.uniq and body.name in ("home", "dashboard"))
 
 
 # ---------- report self-check: accrual types the service does not know yet ----------
@@ -398,6 +386,17 @@ h2{{font-size:19px;margin:30px 0 10px}} .fb{{background:var(--panel);border:1px 
 .wait{{display:inline-block;font-size:12px;color:#b45309;background:rgb(245 158 11 / .14);border-radius:99px;padding:1px 8px;margin-right:6px}} .fb .fbc b{{color:var(--fg)}} .fb form{{margin:0}} .fb button{{font:inherit;font-size:13px;background:none;border:0;color:var(--muted);cursor:pointer;text-decoration:underline}}
 th,td{{padding:8px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}} th:first-child,td:first-child{{text-align:left}} th{{font-size:12px;color:var(--muted);font-weight:500}} td span{{color:var(--muted);font-size:13px}}
 </style></head><body><div class="w"><h1>Статистика</h1>
+<p class="m"><button type=button class=copyall id=noTrack></button> <span class=m id=noTrackMsg></span></p>
+<script>
+(() => {{
+  const b = document.getElementById('noTrack'), m = document.getElementById('noTrackMsg');
+  const get = () => {{ try {{ return localStorage.getItem('ozp.noTrack') === '1'; }} catch (e) {{ return false; }} }};
+  const show = () => {{ b.textContent = get() ? 'Снова считать мои визиты' : 'Не считать мои визиты в этом браузере';
+    m.textContent = get() ? 'Ваши заходы с этого браузера не попадают в статистику.' : 'Нажмите на каждом своём устройстве, чтобы ваши проверки сайта не портили цифры.'; }};
+  b.addEventListener('click', () => {{ try {{ get() ? localStorage.removeItem('ozp.noTrack') : localStorage.setItem('ozp.noTrack', '1'); }} catch (e) {{}} show(); }});
+  show();
+}})();
+</script>
 <p class="m">За последние 60 дней. Сейчас подключено кабинетов по API: <b>{active}</b>. «Чел.» — разные посетители за день: один человек в разные дни считается заново. Боты не считаются.</p>
 <div class="ks">{cards}</div><div class="s"><table><tr><th>День</th>{head}</tr>{body or '<tr><td colspan=7>Пока нет данных</td></tr>'}</table></div>
 <h2 id="issues">Новое в отчётах Ozon <span class=m>({len(iss)})</span></h2>
@@ -456,8 +455,7 @@ def terms():
 
 
 @app.get("/d/{token}", response_class=HTMLResponse)
-def dashboard(token: str, request: Request):
-    count("dashboard", request)
+def dashboard(token: str):
     return page()
 
 

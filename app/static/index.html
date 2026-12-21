@@ -1182,6 +1182,19 @@ document.querySelector('#ledger thead').addEventListener('click', (e) => {
   store.set('ozp.sort', S.sort); render();
 });
 
+// ===== anonymous counters: sent by the page, so bots and link previews don't count; the owner can opt out =====
+function track(name, uniq) {
+  try { if (localStorage.getItem('ozp.noTrack') === '1') return; } catch { /* storage off: still count */ }
+  fetch('/api/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, uniq: !!uniq }), keepalive: true }).catch(() => {});
+}
+(() => {
+  const name = location.pathname.startsWith('/d/') ? 'dashboard' : 'home';
+  const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10); // Moscow day, like the server
+  let first = true;
+  try { first = localStorage.getItem('ozp.seen.' + name) !== today; localStorage.setItem('ozp.seen.' + name, today); } catch { /* count as new */ }
+  track(name, first);
+})();
+
 // ===== automatic advice from the period's numbers =====
 function renderTips(all, rows, prods, T) {
   const box = document.getElementById('tipList'), sec = document.getElementById('tips');
@@ -1523,7 +1536,7 @@ async function addFiles(list) {
   if (bad.length) showError(bad.join(' '));
   if (S.reports.length) S.demo = false;
   renderFiles();
-  if (gotReport) { rebuild(); fetch('/api/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"name":"file"}', keepalive: true }).catch(() => {}); } else render();
+  if (gotReport) { rebuild(); track('file'); } else render();
 }
 fileIn.addEventListener('change', () => { if (fileIn.files.length) addFiles([...fileIn.files]); fileIn.value = ''; });
 ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
@@ -1612,7 +1625,7 @@ if (API_TOKEN) {
   };
   const msg = document.getElementById('shareMsg');
   const say = (t) => { msg.textContent = t; msg.hidden = false; clearTimeout(say.t); say.t = setTimeout(() => { msg.hidden = true; }, 6000); };
-  const ping = (net) => fetch('/api/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'share_' + net }), keepalive: true }).catch(() => {});
+  const ping = (net) => track('share_' + net);
   const copy = async () => { try { await navigator.clipboard.writeText(URL_); return true; } catch { return false; } };
   document.querySelectorAll('#share .sh').forEach((b) => {
     const net = b.dataset.net;
