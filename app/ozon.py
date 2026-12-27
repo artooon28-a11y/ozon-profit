@@ -163,7 +163,7 @@ def _num(m) -> float:
         return 0.0
 
 
-KNOWN_SVC = re.compile(r"страхов|insurance|обработк|доставк|упаковк|пересч[её]т|при[её]м|сборк|кросс-?док|drop-?off|pick-?up|курьер|магистрал|миля|сортировк|перевозк|транзит|забор|программы партн|балл|компенсац|корректировк|выручка|прочие начисления"
+KNOWN_SVC = re.compile(r"аналитик|подписк|сервисный сбор|интеграц|subscription|analytics|integration|страхов|insurance|обработк|доставк|упаковк|пересч[её]т|при[её]м|сборк|кросс-?док|drop-?off|pick-?up|курьер|магистрал|миля|сортировк|перевозк|транзит|забор|программы партн|балл|компенсац|корректировк|выручка|прочие начисления"
                        r"|packag|packing|dropoff|pickup|sorting|processing|acceptance|crossdock|delivery|handover|courier|transit|recalc|compensation|bonus", re.I)
 
 
@@ -190,7 +190,7 @@ def type_bucket(name: str) -> str:
         return "acq"
     if any(k in n for k in ("обратн", "возврат", "невыкуп", "отмен", "return", "notdeliv", "cancel", "reverse")) and "реклам" not in n:
         return "rlog"
-    if any(k in n for k in ("реклам", "продвиж", "маркетинг", "трафарет", "за клик", "за заказ", "за показ", "отзыв", "premium", "costperclick", "promotion", "advert", "review")):
+    if any(k in n for k in ("реклам", "продвиж", "маркетинг", "трафарет", "за клик", "за заказ", "за показ", "звёздн", "звездн", "startovar", "staritem", "отзыв", "premium", "costperclick", "promotion", "advert", "review")):
         return "ads"
     if any(k in n for k in ("штраф", "утилизац", "жалоб", "индекс ошибок", "хранени", "размещени", "fine", "penalty", "storage", "disposal", "placement", "utiliz")):
         return "fine"
