@@ -186,6 +186,8 @@ def type_bucket(name: str) -> str:
         return "late"
     if "компенсац" in n or "compensation" in n:  # Ozon pays for lost or damaged goods
         return "comp"
+    if any(k in n for k in ("аналитика plus", "подписк", "premium", "премиум", "subscription")):
+        return "subs"
     if "эквайринг" in n or "acquiring" in n:
         return "acq"
     if any(k in n for k in ("обратн", "возврат", "невыкуп", "отмен", "return", "notdeliv", "cancel", "reverse")) and "реклам" not in n:

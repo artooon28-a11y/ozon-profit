@@ -670,6 +670,7 @@ const OZ = (() => {
     if (t.includes('вознагражд') || g.startsWith('вознаграждение')) return 'fee';
     if (t.includes('время на отгрузку') || t.includes('просроченная отгрузка') || t.includes('задержк')) return 'late';
     if (t.includes('компенсац')) return 'comp'; // Ozon pays for lost or damaged goods
+    if (t.includes('аналитика plus') || t.includes('подписк') || t.includes('premium') || t.includes('премиум')) return 'subs';
     if (t.includes('эквайринг')) return 'acq';
     if (t.includes('обратная логистика') || (t.includes('возврат') && !t.includes('вознагражд')) || t.includes('невыкуп') || t.includes('отмен')) return 'rlog';
     if (g.includes('реклам') || g.includes('продвиж') || g.includes('маркетинг') || t.includes('отзыв') || t.includes('продвиж') || t.includes('реклам') || t.includes('трафарет') || t.includes('за клик') || t.includes('за заказ') || t.includes('за показ') || t.includes('звёздн') || t.includes('звездн')) return 'ads';
@@ -725,7 +726,7 @@ const OZ = (() => {
     for (const l0 of lines) {
       const l = !l0.article && artOf.has(l0.posting) ? Object.assign({}, l0, { article: artOf.get(l0.posting), name: l0.name || nameOf.get(l0.posting) }) : l0;
       const k = l.posting + '|' + (l.article || '-'); let x = P.get(k);
-      if (!x) { x = { posting: l.posting, article: l.article || '-', name: l.name, date: l.date, saleDate: '', qty: 0, rz: 0, rzNeg: 0, fee: 0, log: 0, rlog: 0, acq: 0, svc: 0, ads: 0, fine: 0, late: 0, comp: 0 }; P.set(k, x); }
+      if (!x) { x = { posting: l.posting, article: l.article || '-', name: l.name, date: l.date, saleDate: '', qty: 0, rz: 0, rzNeg: 0, fee: 0, log: 0, rlog: 0, acq: 0, svc: 0, ads: 0, fine: 0, late: 0, comp: 0, subs: 0 }; P.set(k, x); }
       if (!x.name && l.name) x.name = l.name;
       if (l.date > x.date) x.date = l.date;
       const b = l.bucket || bucket(l.group, l.type);
@@ -735,7 +736,7 @@ const OZ = (() => {
     }
     const out = [];
     for (const x of P.values()) {
-      for (const f of ['rz', 'rzNeg', 'fee', 'log', 'rlog', 'acq', 'svc', 'ads', 'fine', 'late', 'comp']) x[f] = r2(x[f]);
+      for (const f of ['rz', 'rzNeg', 'fee', 'log', 'rlog', 'acq', 'svc', 'ads', 'fine', 'late', 'comp', 'subs']) x[f] = r2(x[f]);
       const unit = x.qty ? x.rz / x.qty : 0; const retQty = unit ? Math.round(-x.rzNeg / unit) : 0; const netQty = Math.max(0, x.qty - retQty);
       let status;
       if (x.article === '-') status = 'Штраф';
@@ -745,11 +746,12 @@ const OZ = (() => {
       else if (x.log < 0) status = 'В пути';
       else if (x.fine < 0) status = 'Утилизация';
       else if (x.comp > 0 && !x.log && !x.svc && !x.acq) status = 'Компенсация';
+      else if (x.subs < 0 && !x.log && !x.svc && !x.acq && !x.ads) status = 'Подписка';
       else if (x.ads < 0 && !x.svc && !x.acq && !x.late) status = 'Реклама';
       else status = 'В пути'; // only acceptance, drop-off, acquiring or a late fee so far: the order is on its way
-      const realization = r2(x.rz + x.rzNeg); const fees = r2(x.fee + x.log + x.rlog + x.acq + x.svc + x.ads + x.fine + x.late + x.comp);
+      const realization = r2(x.rz + x.rzNeg); const fees = r2(x.fee + x.log + x.rlog + x.acq + x.svc + x.ads + x.fine + x.late + x.comp + x.subs);
       out.push({ posting: x.posting, article: x.article, name: x.name, date: x.saleDate || x.date, status, qty: netQty, realization, fees,
-        commission: x.fee, logistics: x.log, return_logistics: x.rlog, acquiring: x.acq, services: x.svc, ads: x.ads, fines: x.fine, late: x.late, compensation: x.comp, payout: r2(realization + fees) });
+        commission: x.fee, logistics: x.log, return_logistics: x.rlog, acquiring: x.acq, services: x.svc, ads: x.ads, fines: x.fine, late: x.late, compensation: x.comp, subscriptions: x.subs, payout: r2(realization + fees) });
     }
     return out;
   }
@@ -978,7 +980,7 @@ const costMap = () => (S.demo ? DEMO_COSTS : API_TOKEN ? Object.assign({}, S.api
 
 // ===== fee tooltip =====
 const PARTS = [['commission', 'Комиссия Ozon'], ['logistics', 'Логистика до покупателя'], ['return_logistics', 'Обратная логистика и невыкупы'],
-  ['services', 'Приём заказа, курьер, упаковка'], ['acquiring', 'Эквайринг'], ['ads', 'Реклама и продвижение'], ['late', 'Задержка отгрузки'], ['fines', 'Штрафы, хранение и утилизация'], ['compensation', 'Компенсация от Ozon']];
+  ['services', 'Приём заказа, курьер, упаковка'], ['acquiring', 'Эквайринг'], ['ads', 'Реклама и продвижение'], ['late', 'Задержка отгрузки'], ['fines', 'Штрафы, хранение и утилизация'], ['subscriptions', 'Подписки Ozon'], ['compensation', 'Компенсация от Ozon']];
 const feeInfo = new WeakMap();
 const profInfo = new WeakMap(); // product profit cell -> what is already subtracted from it
 const tip = document.getElementById('tip');
@@ -1203,7 +1205,7 @@ function renderTips(all, rows, prods, T) {
   const money = (v) => fRub0.format(Math.round(v));
   const start = S.from || S.minDate, end = S.to || S.maxDate;
   const days = start && end ? daysBetween(start, end) + 1 : 0;
-  const PART_NAMES = { commission: 'комиссия Ozon', logistics: 'логистика', return_logistics: 'обратная логистика и невыкупы', services: 'обработка и доставка', acquiring: 'эквайринг', ads: 'реклама', late: 'сборы за задержку отгрузки', fines: 'штрафы и хранение' };
+  const PART_NAMES = { commission: 'комиссия Ozon', logistics: 'логистика', return_logistics: 'обратная логистика и невыкупы', services: 'обработка и доставка', acquiring: 'эквайринг', ads: 'реклама', late: 'сборы за задержку отгрузки', subscriptions: 'подписки Ozon', fines: 'штрафы и хранение' };
   const parts = (list) => { const o = {}; Object.keys(PART_NAMES).forEach((k) => { o[k] = -list.reduce((t, p) => t + (p[k] || 0), 0); }); return o; };
   const revOf = (r) => r.list.reduce((t, p) => t + Math.max(0, p.realization), 0);
 
@@ -1273,6 +1275,11 @@ function renderTips(all, rows, prods, T) {
   if (comp >= 50) add('good', `Ozon компенсировал ${money(comp)}`,
     `Это выплаты за потерянные или повреждённые товары (${compRows.length} ${compRows.length % 10 === 1 && compRows.length % 100 !== 11 ? 'начисление' : 'начислений'}). Они уже в прибыли. Если товар потерян, а компенсации нет — напишите в поддержку Ozon.`, comp * 0.2);
 
+  // 6d. Ozon subscriptions
+  const subs = -rows.reduce((t, p) => t + (p.subscriptions || 0), 0);
+  if (subs >= 100) add('info', `Подписки Ozon: ${money(subs)} за период`,
+    `Например, «Аналитика Plus» или Premium${T.profit > 0 ? ` — это ${fPct.format(subs / T.profit)} прибыли` : ''}. Если какой-то подпиской не пользуетесь, её можно отключить в кабинете Ozon.`, subs * 0.3);
+
   // 7. orders in transit
   const transit = -rows.filter((p) => p.status === 'В пути').reduce((t, p) => t + p.profit, 0);
   if (transit > 300 && T.profit > 0 && transit > T.profit * 0.1) add('info', `Прибыль за последние дни занижена примерно на ${money(transit)}`,
@@ -1322,7 +1329,7 @@ function manualAdRows() {
     const amt = +S.adsManual[d.slice(0, 7)] || 0; if (amt <= 0) continue;
     const v = OZ.r2(-amt / monthDays(d.slice(0, 7)));
     out.push({ posting: 'ads-' + d, article: '-', name: 'Реклама вне отчёта', date: d, status: 'Реклама', manual: true, qty: 0,
-      realization: 0, fees: v, commission: 0, logistics: 0, return_logistics: 0, acquiring: 0, services: 0, ads: v, fines: 0, late: 0, compensation: 0, payout: v });
+      realization: 0, fees: v, commission: 0, logistics: 0, return_logistics: 0, acquiring: 0, services: 0, ads: v, fines: 0, late: 0, compensation: 0, subscriptions: 0, payout: v });
   }
   return out;
 }
