@@ -64,6 +64,11 @@
   .faq { display: grid; gap: 14px; max-width: 75ch; }
   .promo { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; display: grid; gap: 12px; }
   .promo[hidden] { display: none; }
+  .promo { position: relative; }
+  .promo-close { position: absolute; top: 14px; right: 18px; margin: 0; font-size: 13px; }
+  .promo-h { padding-right: 70px; }
+  #promoKpiV.bad { color: var(--neg); }
+  #promoKpiV.txt { font-size: 18px; line-height: 1.25; }
   .promo-h { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
   .promo-h > div { flex: 1 1 420px; }
   .promo h2 { font-family: var(--f-display); font-weight: 500; font-size: 19px; }
@@ -522,10 +527,12 @@
     <div class="kpi" id="vatKpi" hidden><span class="l">НДС к уплате</span><span class="v" data-k="vat">—</span><span class="s" data-k="vatnote"></span></div>
     <div class="kpi"><span class="l">Реклама</span><span class="v" data-k="ads">—</span><span class="s" data-k="adsnote"></span><button type="button" class="linkbtn" id="adsOpen" aria-expanded="false" aria-controls="adsPanel">+ реклама вне отчёта</button></div>
     <div class="kpi"><span class="l">Себестоимость проданного</span><span class="v" data-k="cost">—</span><span class="s" data-k="costnote"></span></div>
+    <div class="kpi" id="promoKpi" hidden><span class="l">Ограничение для акций</span><span class="v" id="promoKpiV">—</span><span class="s" id="promoKpiS"></span><button type="button" class="linkbtn" id="promoOpen" aria-expanded="false" aria-controls="promo">настроить</button></div>
     <div class="kpi"><span class="l">Выкуп</span><span class="v" data-k="buyout">—</span><span class="s" data-k="buyoutnote"></span></div>
   </section>
 
   <section class="promo ym-hide-content" id="promo" hidden aria-labelledby="promo-title">
+    <button type="button" class="linkbtn promo-close" id="promoClose">Свернуть</button>
     <div class="promo-h">
       <div>
         <h2 id="promo-title">Ограничение для акций</h2>
@@ -1864,8 +1871,22 @@ const CHANGELOG = [
     if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'Не получилось. Попробуйте ещё раз.');
     return j;
   };
+  const kpi = document.getElementById('promoKpi'), kv = document.getElementById('promoKpiV'), ks = document.getElementById('promoKpiS'), openB = document.getElementById('promoOpen');
+  const toggle = (show) => { sec.hidden = !show; openB.setAttribute('aria-expanded', String(show)); openB.textContent = show ? 'свернуть' : (openB.dataset.label || 'настроить'); if (show) sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
+  openB.addEventListener('click', () => toggle(sec.hidden));
+  document.getElementById('promoClose').addEventListener('click', () => toggle(false));
+  function card(t) {
+    kpi.hidden = false; const st = t.state || {};
+    kv.classList.remove('bad', 'txt');
+    if (!t.has_key) { kv.textContent = 'выключено'; kv.classList.add('txt'); ks.textContent = 'Ozon сбрасывает его каждые 30 дней'; openB.dataset.label = 'включить продление'; }
+    else if (st.error || st.expired) { kv.textContent = st.expired ? `слетело у ${st.expired}` : 'ошибка'; kv.classList.add('bad', 'txt'); ks.textContent = st.error ? 'продление не прошло' : 'нажмите «Продлить сейчас»'; openB.dataset.label = 'подробнее'; }
+    else { kv.textContent = st.until_min ? 'до ' + dshort(st.until_min).slice(0, 5) : (st.products === 0 ? 'нет товаров' : 'продлено'); if (!st.until_min) kv.classList.add('txt');
+      const pl = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'товар' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'товара' : 'товаров');
+      ks.textContent = (st.products != null ? `${st.products} ${pl(st.products)} · ` : '') + (t.auto ? 'продлевается само' : 'авто выключено'); openB.dataset.label = 'настройки'; }
+    if (sec.hidden) openB.textContent = openB.dataset.label;
+  }
   function draw(t) {
-    sec.hidden = false; showErr('');
+    card(t); showErr('');
     form.hidden = t.has_key; autoWrap.hidden = !t.has_key; auto.checked = t.auto;
     box.replaceChildren();
     if (!t.has_key) return;
@@ -1900,7 +1921,7 @@ const CHANGELOG = [
     catch (er) { showErr(er.message); }
     b.disabled = false; b.textContent = 'Сохранить и продлить';
   });
-  api('').then(draw).catch(() => {});
+  api('').then((t) => { draw(t); toggle(false); }).catch(() => {});
 })();
 
 rebuild();
