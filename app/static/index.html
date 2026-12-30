@@ -276,6 +276,7 @@
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; }
   .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; display: grid; gap: 4px; }
   .kpi .l { font-size: 13px; color: var(--muted); }
+  @supports (grid-template-rows: subgrid) { .kpi { grid-row: span 4; grid-template-rows: subgrid; row-gap: 4px; } .kpi .l { align-self: start; } .kpi .v { align-self: last baseline; } }
   .kpi .v { font-family: var(--f-display); font-weight: 500; font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
   .kpi .s { font-size: 12px; color: var(--muted); }
   .hero { background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--pos) 35%, transparent); border-radius: var(--r); padding: 20px 22px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px 28px; align-items: center; }
