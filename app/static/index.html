@@ -68,6 +68,7 @@
   .promo-close { position: absolute; top: 14px; right: 18px; margin: 0; font-size: 13px; }
   .promo-h { padding-right: 70px; }
   #promoKpiV.bad { color: var(--neg); }
+  #promoKpiV.ok { color: var(--pos); }
   #promoKpiV.txt { font-size: 18px; line-height: 1.25; }
   .promo-h { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
   .promo-h > div { flex: 1 1 420px; }
@@ -1872,18 +1873,20 @@ const CHANGELOG = [
     return j;
   };
   const kpi = document.getElementById('promoKpi'), kv = document.getElementById('promoKpiV'), ks = document.getElementById('promoKpiS'), openB = document.getElementById('promoOpen');
-  const toggle = (show) => { sec.hidden = !show; openB.setAttribute('aria-expanded', String(show)); openB.textContent = show ? 'свернуть' : (openB.dataset.label || 'настроить'); if (show) sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
+  const toggle = (show) => { sec.hidden = !show; openB.setAttribute('aria-expanded', String(show)); if (show) sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
   openB.addEventListener('click', () => toggle(sec.hidden));
   document.getElementById('promoClose').addEventListener('click', () => toggle(false));
   function card(t) {
     kpi.hidden = false; const st = t.state || {};
-    kv.classList.remove('bad', 'txt');
-    if (!t.has_key) { kv.textContent = 'выключено'; kv.classList.add('txt'); ks.textContent = 'Ozon сбрасывает его каждые 30 дней'; openB.dataset.label = 'включить продление'; }
-    else if (st.error || st.expired) { kv.textContent = st.expired ? `слетело у ${st.expired}` : 'ошибка'; kv.classList.add('bad', 'txt'); ks.textContent = st.error ? 'продление не прошло' : 'нажмите «Продлить сейчас»'; openB.dataset.label = 'подробнее'; }
-    else { kv.textContent = st.until_min ? 'до ' + dshort(st.until_min).slice(0, 5) : (st.products === 0 ? 'нет товаров' : 'продлено'); if (!st.until_min) kv.classList.add('txt');
+    kv.classList.remove('bad', 'txt', 'ok');
+    if (!t.has_key) { kv.textContent = 'выключено'; kv.classList.add('txt'); ks.textContent = 'Ozon сбрасывает его каждые 30 дней'; openB.dataset.label = 'включить'; }
+    else if (st.error || st.expired) { kv.textContent = st.expired ? `слетело у ${st.expired}` : 'ошибка'; kv.classList.add('bad', 'txt'); ks.textContent = st.error ? 'продление не прошло' : 'ограничение не учитывается'; openB.dataset.label = 'исправить'; }
+    else { kv.textContent = st.until_min ? 'до ' + dshort(st.until_min).slice(0, 5) : (st.products === 0 ? 'нет товаров' : 'продлено'); kv.classList.add(st.until_min ? 'ok' : 'txt');
       const pl = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'товар' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'товара' : 'товаров');
-      ks.textContent = (st.products != null ? `${st.products} ${pl(st.products)} · ` : '') + (t.auto ? 'продлевается само' : 'авто выключено'); openB.dataset.label = 'настройки'; }
-    if (sec.hidden) openB.textContent = openB.dataset.label;
+      const ago = (ts) => { if (!ts) return 'ещё не продлевали'; const d = new Date(ts * 1000), n = new Date(), day = (x) => Math.floor((x - x.getTimezoneOffset() * 60000) / 86400000), k = day(n) - day(d);
+        return 'продлено ' + (k <= 0 ? 'сегодня' : k === 1 ? 'вчера' : String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0')); };
+      ks.textContent = (t.auto ? ago(st.renewed_at) : 'автопродление выключено') + (st.products != null ? ` · ${st.products} ${pl(st.products)}` : ''); openB.dataset.label = 'настройки'; }
+    openB.textContent = openB.dataset.label;
   }
   function draw(t) {
     card(t); showErr('');
