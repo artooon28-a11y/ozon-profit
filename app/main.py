@@ -662,8 +662,8 @@ async def timer_key(token: str, body: TimerKeyIn, request: Request):
     async with _locks["timer" + h(token)]:
         st = await timer_run(h(token), dec(cid), body.api_key.strip(), state, force=True, persist=False)
         if st.get("error"):  # the key is not kept and the journal is not touched
-            raise HTTPException(400, "Ozon не дал продлить ограничение этим ключом. Чаще всего у ключа нет права на цены и акции — "
-                                     "создайте ключ с такой ролью и вставьте снова. Проверьте также, что ключ создан в том же кабинете.")
+            raise HTTPException(400, "Ozon не дал продлить ограничение этим ключом. Чаще всего у ключа нет роли Product — "
+                                     "создайте ключ с ролью Product (если не поможет, добавьте ещё Actions) и вставьте снова. Проверьте также, что ключ создан в том же кабинете.")
         timer_save(h(token), timer_key_enc=enc(body.api_key.strip()), timer_auto=1, timer_state=json.dumps(st, ensure_ascii=False))
     return timer_public(1, json.dumps(st, ensure_ascii=False), True)
 
