@@ -24,6 +24,9 @@ PATH_ACCRUAL_TYPES = "/v1/finance/accrual/types"
 PATH_PRODUCT_LIST = "/v3/product/list"
 PATH_PRODUCT_INFO = "/v3/product/info/list"
 PATH_PRICES = "/v5/product/info/prices"
+# «Ограничение для акций»: Ozon stops respecting it after 30 days unless the timer is renewed (same as «Обновить» in the cabinet)
+PATH_TIMER_STATUS = "/v1/product/action/timer/status"
+PATH_TIMER_UPDATE = "/v1/product/action/timer/update"
 
 
 class OzonError(Exception):
@@ -115,6 +118,40 @@ class OzonClient:
 
         return {"names": {k: v["name"] for k, v in info.items()}, "sku_to_offer": sku_to_offer, "costs": costs}
 
+    # ---------- «Ограничение для акций» timer ----------
+    async def min_price_products(self) -> list[int]:
+        """product_id of every product that has a promo price limit (min_price) set."""
+        out, cursor = [], ""
+        for _ in range(200):
+            j = await self.post(PATH_PRICES, {"filter": {"visibility": "ALL"}, "cursor": cursor, "limit": 1000})
+            items = j.get("items") or (j.get("result") or {}).get("items") or []
+            for it in items:
+                try:
+                    mp = float((it.get("price") or {}).get("min_price") or 0)
+                except (TypeError, ValueError):
+                    mp = 0
+                if mp > 0 and it.get("product_id"):
+                    out.append(int(it["product_id"]))
+            cursor = j.get("cursor") or ""
+            if not items or not cursor:
+                break
+        return out
+
+    async def timer_status(self, product_ids: list[int]) -> list[dict]:
+        out = []
+        for i in range(0, len(product_ids), 1000):
+            j = await self.post(PATH_TIMER_STATUS, {"product_ids": [str(x) for x in product_ids[i:i + 1000]]})
+            out.extend(parse_timer_status(j))
+        return out
+
+    async def timer_update(self, product_ids: list[int]) -> int:
+        done = 0
+        for i in range(0, len(product_ids), 1000):
+            chunk = product_ids[i:i + 1000]
+            await self.post(PATH_TIMER_UPDATE, {"product_ids": [str(x) for x in chunk]})
+            done += len(chunk)
+        return done
+
     # ---------- finance ----------
     async def accrual_types(self) -> dict[int, str]:
         j = await self.post(PATH_ACCRUAL_TYPES, {})
@@ -153,6 +190,29 @@ class OzonClient:
 
 
 # ---------- conversion to page "lines" ----------
+def parse_timer_status(j) -> list[dict]:
+    """The docs don't spell out the answer, so read it defensively: [{product_id, until: 'YYYY-MM-DD' | None, enabled: bool | None}]."""
+    items = None
+    if isinstance(j, dict):
+        for v in list(j.values()) + [((j.get("result") or {}) if isinstance(j.get("result"), dict) else {}).get(k) for k in ("statuses", "items")]:
+            if isinstance(v, list):
+                items = v
+                break
+    out = []
+    for it in items or []:
+        if not isinstance(it, dict):
+            continue
+        pid = next((it[k] for k in it if "product_id" in k and it[k]), None)
+        until = None
+        for k, v in it.items():
+            if isinstance(v, str) and re.match(r"\d{4}-\d{2}-\d{2}", v) and any(w in k for w in ("expire", "end", "until", "deadline", "date", "time")):
+                until = v[:10]
+                break
+        enabled = next((bool(v) for k, v in it.items() if "enabled" in k or k in ("is_active", "active")), None)
+        out.append({"product_id": pid, "until": until, "enabled": enabled})
+    return out
+
+
 def _num(m) -> float:
     """Money object {"amount": "-12.5", "currency": "RUB"} or a plain number -> float."""
     if isinstance(m, dict):

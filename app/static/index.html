@@ -62,6 +62,26 @@
   .gains li { display: flex; gap: 8px; align-items: baseline; }
   .gains li::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); transform: translateY(-1px); }
   .faq { display: grid; gap: 14px; max-width: 75ch; }
+  .promo { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; display: grid; gap: 12px; }
+  .promo[hidden] { display: none; }
+  .promo-h { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  .promo-h > div { flex: 1 1 420px; }
+  .promo h2 { font-family: var(--f-display); font-weight: 500; font-size: 19px; }
+  .promo .sub { margin-top: 4px; }
+  .switch { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .switch input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .promo-stat { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 14px; }
+  .promo-stat b { font-family: var(--f-display); font-weight: 500; font-size: 18px; margin-right: 4px; }
+  .promo-stat .bad { color: var(--neg); }
+  .promo-actions { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+  .promo-actions .cta, .promo-row .cta { border: 0; cursor: pointer; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 500; border-radius: 8px; padding: 8px 16px; }
+  .promo-actions .cta[disabled], .promo-row .cta[disabled] { opacity: .6; cursor: default; }
+  .promo-log { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  .promo-log .no { color: var(--neg); }
+  .promo-key ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+  .promo-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .promo-row input { flex: 1 1 260px; min-width: 0; font: inherit; font-size: 14px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .promo .formerr { margin: 0; font-size: 13px; background: color-mix(in srgb, var(--neg) 10%, transparent); color: var(--neg); border-radius: 6px; padding: 6px 10px; }
   .linkbtn { justify-self: start; background: none; border: 0; padding: 0; margin-top: 4px; font: inherit; font-size: 13px; color: var(--accent); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
   .adsp { background: var(--panel); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: var(--r); padding: 18px 20px; display: grid; gap: 12px; }
   .adsp-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
@@ -503,6 +523,30 @@
     <div class="kpi"><span class="l">Реклама</span><span class="v" data-k="ads">—</span><span class="s" data-k="adsnote"></span><button type="button" class="linkbtn" id="adsOpen" aria-expanded="false" aria-controls="adsPanel">+ реклама вне отчёта</button></div>
     <div class="kpi"><span class="l">Себестоимость проданного</span><span class="v" data-k="cost">—</span><span class="s" data-k="costnote"></span></div>
     <div class="kpi"><span class="l">Выкуп</span><span class="v" data-k="buyout">—</span><span class="s" data-k="buyoutnote"></span></div>
+  </section>
+
+  <section class="promo ym-hide-content" id="promo" hidden aria-labelledby="promo-title">
+    <div class="promo-h">
+      <div>
+        <h2 id="promo-title">Ограничение для акций</h2>
+        <p class="sub">Ozon перестаёт учитывать ваше «Ограничение для акций» через 30 дней, если его не продлить, — и товар может уйти в акцию дешевле, чем вы готовы. Сервис продлевает его сам, раз в сутки проверяя срок. Цены при этом не меняются.</p>
+      </div>
+      <label class="switch" id="promoAutoWrap" hidden><input type="checkbox" id="promoAuto"> <span>Продлевать автоматически</span></label>
+    </div>
+    <div id="promoState"></div>
+    <form id="promoKeyForm" class="promo-key" hidden novalidate>
+      <ol class="small">
+        <li>В кабинете Ozon откройте <b>Настройки → API ключи</b> и создайте <b>второй</b> ключ, например «seller-profit акции».</li>
+        <li>Выберите роль с правом работать с <b>ценами и акциями</b>. Полный Admin не нужен. Первый ключ «только чтение» оставьте как есть.</li>
+        <li>Вставьте ключ ниже: сервис сразу продлит ограничение у всех товаров, где оно выставлено.</li>
+      </ol>
+      <div class="promo-row">
+        <input id="promoKey" class="ym-disable-keys" type="password" maxlength="200" placeholder="API-ключ для продления" aria-label="API-ключ для продления ограничения">
+        <button type="submit" class="cta" id="promoKeyBtn">Сохранить и продлить</button>
+      </div>
+      <p class="sub">Этот ключ хранится зашифрованным и используется только для продления ограничения. Удалить его можно здесь же или в кабинете Ozon.</p>
+    </form>
+    <p class="formerr" id="promoErr" role="alert" hidden></p>
   </section>
 
   <section class="adsp ym-hide-content" id="adsPanel" hidden aria-labelledby="ads-title">
@@ -1804,6 +1848,59 @@ const CHANGELOG = [
     if (get() === 'yes') { put('no'); location.reload(); } // turning it off: reload so the counter stops
     else bar.hidden = false;
   });
+})();
+
+// ===== «Ограничение для акций»: show the timer and let the service renew it (API mode only) =====
+(() => {
+  if (!API_TOKEN) return;
+  const sec = document.getElementById('promo'), box = document.getElementById('promoState'), form = document.getElementById('promoKeyForm');
+  const autoWrap = document.getElementById('promoAutoWrap'), auto = document.getElementById('promoAuto'), err = document.getElementById('promoErr');
+  const showErr = (t) => { err.textContent = t || ''; err.hidden = !t; };
+  const dshort = (iso) => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.slice(0, 4) : '';
+  const when = (ts) => new Date(ts * 1000).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const api = async (path, opt) => {
+    const r = await fetch(`/api/timer/${API_TOKEN}${path}`, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opt || {}));
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'Не получилось. Попробуйте ещё раз.');
+    return j;
+  };
+  function draw(t) {
+    sec.hidden = false; showErr('');
+    form.hidden = t.has_key; autoWrap.hidden = !t.has_key; auto.checked = t.auto;
+    box.replaceChildren();
+    if (!t.has_key) return;
+    const st = t.state || {};
+    const stat = el('div', 'promo-stat');
+    const item = (v, label, cls) => { const d = el('span', cls || ''); d.append(el('b', '', v), document.createTextNode(label)); stat.appendChild(d); };
+    if (st.products != null) item(String(st.products), st.products === 1 ? 'товар с ограничением' : 'товаров с ограничением');
+    if (st.until_min) item(dshort(st.until_min), 'ближайшее окончание');
+    if (st.expired) item(String(st.expired), 'уже не учитывается — продлите', 'bad');
+    if (st.renewed_at) item(when(st.renewed_at), 'последнее продление');
+    box.appendChild(stat);
+    if (st.error) showErr('Последняя попытка не удалась: ' + st.error + ' Если ошибка повторится, продлите ограничение вручную в кабинете Ozon: Цены и акции → Цены на товары.');
+    const act = el('div', 'promo-actions');
+    const now = el('button', 'cta', 'Продлить сейчас'); now.type = 'button';
+    now.addEventListener('click', async () => { now.disabled = true; try { draw(await api('/renew', { method: 'POST' })); } catch (e) { showErr(e.message); } now.disabled = false; });
+    const del = el('button', 'linkbtn', 'Удалить ключ продления'); del.type = 'button';
+    del.addEventListener('click', async () => { try { await api('/key', { method: 'DELETE' }); draw({ has_key: false, auto: false, state: {} }); } catch (e) { showErr(e.message); } });
+    act.append(now, del); box.appendChild(act);
+    if ((st.log || []).length) {
+      const ul = el('ul', 'promo-log');
+      st.log.slice(0, 5).forEach((x) => { const li = el('li', x.ok ? '' : 'no', `${when(x.at)} — ${x.text}`); ul.appendChild(li); });
+      box.appendChild(ul);
+    }
+  }
+  auto.addEventListener('change', async () => { try { draw(await api('/auto', { method: 'POST', body: JSON.stringify({ on: auto.checked }) })); } catch (e) { auto.checked = !auto.checked; showErr(e.message); } });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const key = document.getElementById('promoKey').value.trim();
+    if (key.length < 10) { showErr('Вставьте API-ключ целиком.'); return; }
+    const b = document.getElementById('promoKeyBtn'); b.disabled = true; showErr(''); b.textContent = 'Продлеваю…';
+    try { draw(await api('/key', { method: 'POST', body: JSON.stringify({ api_key: key }) })); document.getElementById('promoKey').value = ''; }
+    catch (er) { showErr(er.message); }
+    b.disabled = false; b.textContent = 'Сохранить и продлить';
+  });
+  api('').then(draw).catch(() => {});
 })();
 
 rebuild();

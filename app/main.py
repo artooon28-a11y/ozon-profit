@@ -62,6 +62,10 @@ def db() -> sqlite3.Connection:
     if "consent_version" not in cols:
         con.execute("ALTER TABLE connections ADD COLUMN consent_version TEXT")
         con.execute("ALTER TABLE connections ADD COLUMN consent_at REAL")
+    if "timer_key_enc" not in cols:  # «Ограничение для акций»: a second key that may renew the timer, and its journal
+        con.execute("ALTER TABLE connections ADD COLUMN timer_key_enc BLOB")
+        con.execute("ALTER TABLE connections ADD COLUMN timer_auto INTEGER DEFAULT 0")
+        con.execute("ALTER TABLE connections ADD COLUMN timer_state TEXT")
     if "client_hash" not in cols:  # lets us tell one cabinet from another without storing the Client-Id in clear
         con.execute("ALTER TABLE connections ADD COLUMN client_hash TEXT")
         for tok, cid in con.execute("SELECT token_hash, client_id_enc FROM connections").fetchall():
@@ -473,7 +477,7 @@ def dashboard(token: str):
 
 
 # ---------- API ----------
-CONSENT_VERSION = "1.1 от 20.10.2026"
+CONSENT_VERSION = "1.2 от 30.12.2026"
 
 
 class ConnectIn(BaseModel):
@@ -564,6 +568,158 @@ async def data(token: str, refresh: int = 0):
                 return JSONResponse(dict(cache, warning=msg), headers={"Cache-Control": "no-store"})
             raise HTTPException(502, msg)
         return JSONResponse(fresh, headers={"Cache-Control": "no-store"})
+
+
+# ---------- «Ограничение для акций»: keep Ozon respecting the promo price limit ----------
+# Ozon stops respecting the limit 30 days after it was last confirmed. The service renews the timer with the official
+# methods (the same as «Обновить» in the cabinet); prices are never changed. A separate key with write rights is used only for this.
+TIMER_RENEW_DAYS_LEFT = 7     # renew when the nearest end is this close
+TIMER_FALLBACK_DAYS = 20      # if Ozon gives no dates: renew this often
+TIMER_CHECK_HOURS = 20        # automatic check about once a day
+
+
+def timer_row(token: str):
+    with db() as con:
+        row = con.execute("SELECT client_id_enc, timer_key_enc, timer_auto, timer_state FROM connections WHERE token_hash=?", (h(token),)).fetchone()
+    if not row:
+        raise HTTPException(404, "Подключение не найдено. Возможно, его отключили — подключите кабинет заново.")
+    return row
+
+
+def timer_save(token_hash: str, **fields) -> None:
+    with db() as con:
+        for k, v in fields.items():
+            con.execute(f"UPDATE connections SET {k} = ? WHERE token_hash = ?", (v, token_hash))
+
+
+def timer_public(auto, state_json, has_key) -> dict:
+    st = json.loads(state_json) if state_json else {}
+    return {"has_key": bool(has_key), "auto": bool(auto), "state": st}
+
+
+async def timer_run(token_hash: str, client_id: str, key: str, state_json: str | None, force: bool, persist: bool = True) -> dict:
+    st = json.loads(state_json) if state_json else {}
+    logl = st.get("log") or []
+    now = time.time(); today = dt.datetime.now(MSK).date()
+    note = lambda ok, text: logl.insert(0, {"at": now, "ok": ok, "text": text})
+    client = OzonClient(client_id, key)
+    try:
+        ids = await client.min_price_products()
+        st.update(checked_at=now, products=len(ids), error=None)
+        if not ids:
+            st.update(until_min=None, expired=0)
+            note(True, "Ограничение для акций не выставлено ни у одного товара — продлевать нечего.")
+        else:
+            try:
+                status = await client.timer_status(ids)
+            except OzonError:
+                status = []
+            dates = sorted(x["until"] for x in status if x.get("until"))
+            expired = sum(1 for x in status if (x.get("until") and x["until"] < today.isoformat()) or x.get("enabled") is False)
+            left = (dt.date.fromisoformat(dates[0]) - today).days if dates else None
+            last = st.get("renewed_at") or 0
+            due = force or expired > 0 or (left is not None and left <= TIMER_RENEW_DAYS_LEFT) or (left is None and now - last > TIMER_FALLBACK_DAYS * 86400)
+            if due:
+                n = await client.timer_update(ids)
+                st["renewed_at"] = now
+                try:
+                    status = await client.timer_status(ids)
+                    dates = sorted(x["until"] for x in status if x.get("until"))
+                    expired = sum(1 for x in status if (x.get("until") and x["until"] < today.isoformat()) or x.get("enabled") is False)
+                except OzonError:
+                    pass
+                note(True, f"Продлено у {n} товаров" + (f" — действует до {dt.date.fromisoformat(dates[0]).strftime('%d.%m.%Y')}" if dates else "") + ".")
+            st.update(until_min=dates[0] if dates else None, expired=expired)
+    except OzonError as e:
+        st.update(checked_at=now, error=str(e))
+        note(False, "Не удалось продлить: " + str(e))
+    finally:
+        await client.close()
+    st["log"] = logl[:15]
+    if persist:
+        timer_save(token_hash, timer_state=json.dumps(st, ensure_ascii=False))
+    return st
+
+
+class TimerKeyIn(BaseModel):
+    api_key: str = Field(min_length=10, max_length=200)
+
+
+class TimerAutoIn(BaseModel):
+    on: bool
+
+
+@app.get("/api/timer/{token}")
+def timer_get(token: str):
+    _, key, auto, state = timer_row(token)
+    return timer_public(auto, state, key)
+
+
+@app.post("/api/timer/{token}/key")
+async def timer_key(token: str, body: TimerKeyIn, request: Request):
+    limit(request.client.host if request.client else "?")
+    cid, _, auto, state = timer_row(token)
+    async with _locks["timer" + h(token)]:
+        st = await timer_run(h(token), dec(cid), body.api_key.strip(), state, force=True, persist=False)
+        if st.get("error"):  # the key is not kept and the journal is not touched
+            raise HTTPException(400, "Ozon не дал продлить ограничение этим ключом. Чаще всего у ключа нет права на цены и акции — "
+                                     "создайте ключ с такой ролью и вставьте снова. Проверьте также, что ключ создан в том же кабинете.")
+        timer_save(h(token), timer_key_enc=enc(body.api_key.strip()), timer_auto=1, timer_state=json.dumps(st, ensure_ascii=False))
+    return timer_public(1, json.dumps(st, ensure_ascii=False), True)
+
+
+@app.post("/api/timer/{token}/renew")
+async def timer_renew(token: str):
+    cid, key, auto, state = timer_row(token)
+    if not key:
+        raise HTTPException(400, "Сначала добавьте ключ для продления.")
+    st = json.loads(state) if state else {}
+    if time.time() - (st.get("checked_at") or 0) < 60:
+        raise HTTPException(429, "Только что проверяли — попробуйте через минуту.")
+    async with _locks["timer" + h(token)]:
+        st = await timer_run(h(token), dec(cid), dec(key), state, force=True)
+    return timer_public(auto, json.dumps(st, ensure_ascii=False), True)
+
+
+@app.post("/api/timer/{token}/auto")
+def timer_auto(token: str, body: TimerAutoIn):
+    _, key, _, state = timer_row(token)
+    if body.on and not key:
+        raise HTTPException(400, "Сначала добавьте ключ для продления.")
+    timer_save(h(token), timer_auto=1 if body.on else 0)
+    return timer_public(body.on, state, key)
+
+
+@app.delete("/api/timer/{token}/key")
+def timer_key_delete(token: str):
+    timer_row(token)
+    timer_save(h(token), timer_key_enc=None, timer_auto=0)
+    return {"ok": True}
+
+
+async def timer_loop():
+    """About once a day renews every connection that asked for it."""
+    await asyncio.sleep(60)
+    while True:
+        try:
+            with db() as con:
+                rows = con.execute("SELECT token_hash, client_id_enc, timer_key_enc, timer_state FROM connections "
+                                   "WHERE timer_auto = 1 AND timer_key_enc IS NOT NULL").fetchall()
+            for th, cid, key, state in rows:
+                st = json.loads(state) if state else {}
+                if time.time() - (st.get("checked_at") or 0) < TIMER_CHECK_HOURS * 3600:
+                    continue
+                async with _locks["timer" + th]:
+                    await timer_run(th, dec(cid), dec(key), state, force=False)
+                await asyncio.sleep(2)
+        except Exception:
+            log.exception("timer loop failed")
+        await asyncio.sleep(3600)
+
+
+@app.on_event("startup")
+async def start_timer_loop():
+    asyncio.get_event_loop().create_task(timer_loop())
 
 
 @app.delete("/api/connect/{token}")
