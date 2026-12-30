@@ -573,8 +573,7 @@ async def data(token: str, refresh: int = 0):
 # ---------- «Ограничение для акций»: keep Ozon respecting the promo price limit ----------
 # Ozon stops respecting the limit 30 days after it was last confirmed. The service renews the timer with the official
 # methods (the same as «Обновить» in the cabinet); prices are never changed. A separate key with write rights is used only for this.
-TIMER_RENEW_DAYS_LEFT = 7     # renew when the nearest end is this close
-TIMER_FALLBACK_DAYS = 20      # if Ozon gives no dates: renew this often
+TIMER_RENEW_HOURS = 20        # renew every day, so the limit always stays ~30 days ahead
 TIMER_CHECK_HOURS = 20        # automatic check about once a day
 
 
@@ -618,7 +617,7 @@ async def timer_run(token_hash: str, client_id: str, key: str, state_json: str |
             expired = sum(1 for x in status if (x.get("until") and x["until"] < today.isoformat()) or x.get("enabled") is False)
             left = (dt.date.fromisoformat(dates[0]) - today).days if dates else None
             last = st.get("renewed_at") or 0
-            due = force or expired > 0 or (left is not None and left <= TIMER_RENEW_DAYS_LEFT) or (left is None and now - last > TIMER_FALLBACK_DAYS * 86400)
+            due = force or expired > 0 or now - last >= TIMER_RENEW_HOURS * 3600
             if due:
                 n = await client.timer_update(ids)
                 st["renewed_at"] = now
