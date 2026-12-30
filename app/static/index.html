@@ -850,7 +850,7 @@ const OZ = (() => {
     const sold = rows.filter((p) => p.status === 'Продажа'); const lost = rows.filter(isLost).length;
     return { realization: s('realization'), payout: s('payout'), tax: s('tax'), vat: s('vat'), cost: s('cost'), profit: s('profit'),
       sales: sold.length, lost, buyout: sold.length + lost ? sold.length / (sold.length + lost) : null,
-      noCost: sold.filter((p) => !p.cost_known).length };
+      noCost: new Set(sold.filter((p) => !p.cost_known).map((p) => p.article)).size };
   }
   return { parseReport, mergeReports, toPostings, withProfit, products, totals, r2, byDateDesc, unknownTypes };
 })();
@@ -1452,7 +1452,7 @@ function render() {
   set('taxnote', TC.base === 'profit' ? (T.tax < T.realization * 0.01 ? `за год не меньше 1% доходов (${fRub0.format(T.realization * 0.01)} за период)` : `${fPct.format(TC.rate)} от доходов минус расходы`) : '');
   document.getElementById('vatKpi').hidden = !TC.vat;
   set('vat', fRub0.format(T.vat)); set('vatnote', TC.vat ? (TC.vatDeduct ? 'за вычетом НДС в услугах Ozon' : 'без вычетов') : '');
-  set('costnote', T.noCost ? `не указана у ${T.noCost} продаж` : '');
+  set('costnote', T.noCost ? `не указана у ${T.noCost} ${T.noCost % 10 === 1 && T.noCost % 100 !== 11 ? 'товара' : 'товаров'}` : '');
   set('buyout', T.buyout == null ? '—' : fPct.format(T.buyout)); set('buyoutnote', `${T.lost} невыкупов и возвратов`);
   // ledger
   tbody.replaceChildren();
