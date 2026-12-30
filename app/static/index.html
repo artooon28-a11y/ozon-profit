@@ -69,6 +69,11 @@
   .promo-h { padding-right: 70px; }
   #promoKpiV.bad { color: var(--neg); }
   #promoKpiV.ok { color: var(--pos); }
+  #promoKpi .acts { display: flex; gap: 14px; flex-wrap: wrap; }
+  .promo-off { position: relative; color: var(--muted); }
+  .promo-off.sure { color: var(--neg); }
+  .promo-off::after { content: attr(data-hint); position: absolute; right: 0; bottom: calc(100% + 8px); width: 240px; padding: 10px 12px; border-radius: 10px; background: var(--ink, #1d1d1b); color: #fff; font-size: 12px; line-height: 1.4; text-align: left; white-space: normal; box-shadow: 0 6px 20px rgba(0,0,0,.18); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 20; }
+  .promo-off:hover::after, .promo-off:focus-visible::after, .promo-off.sure::after { opacity: 1; }
   #promoKpiV.txt { font-size: 18px; line-height: 1.25; }
   .promo-h { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
   .promo-h > div { flex: 1 1 420px; }
@@ -529,7 +534,7 @@
     <div class="kpi"><span class="l">Реклама</span><span class="v" data-k="ads">—</span><span class="s" data-k="adsnote"></span><button type="button" class="linkbtn" id="adsOpen" aria-expanded="false" aria-controls="adsPanel">+ реклама вне отчёта</button></div>
     <div class="kpi"><span class="l">Себестоимость проданного</span><span class="v" data-k="cost">—</span><span class="s" data-k="costnote"></span></div>
     <div class="kpi"><span class="l">Выкуп</span><span class="v" data-k="buyout">—</span><span class="s" data-k="buyoutnote"></span></div>
-    <div class="kpi" id="promoKpi" hidden><span class="l">Ограничение для акций</span><span class="v" id="promoKpiV">—</span><span class="s" id="promoKpiS"></span><button type="button" class="linkbtn" id="promoOpen" aria-expanded="false" aria-controls="promo">настроить</button></div>
+    <div class="kpi" id="promoKpi" hidden><span class="l">Ограничение для акций</span><span class="v" id="promoKpiV">—</span><span class="s" id="promoKpiS"></span><span class="acts"><button type="button" class="linkbtn" id="promoOpen" aria-expanded="false" aria-controls="promo">включить</button><button type="button" class="linkbtn promo-off" id="promoOff" hidden data-hint="Сервис перестанет продлевать ограничение и удалит ключ продления. Цены и товары не изменятся. Через 30 дней Ozon сбросит ограничение, если не продлить его вручную. Включить снова можно в любой момент.">отключить</button></span></div>
   </section>
 
   <section class="promo ym-hide-content" id="promo" hidden aria-labelledby="promo-title">
@@ -552,7 +557,7 @@
         <input id="promoKey" class="ym-disable-keys" type="password" maxlength="200" placeholder="API-ключ для продления" aria-label="API-ключ для продления ограничения">
         <button type="submit" class="cta" id="promoKeyBtn">Сохранить и продлить</button>
       </div>
-      <p class="sub">Этот ключ хранится зашифрованным и используется только для продления ограничения. Удалить его можно здесь же или в кабинете Ozon.</p>
+      <p class="sub">Этот ключ хранится зашифрованным и используется только для продления ограничения. Отключить продление можно кнопкой «отключить» в карточке или удалив ключ в кабинете Ozon.</p>
     </form>
     <p class="formerr" id="promoErr" role="alert" hidden></p>
   </section>
@@ -1876,6 +1881,14 @@ const CHANGELOG = [
   const toggle = (show) => { sec.hidden = !show; openB.setAttribute('aria-expanded', String(show)); if (show) sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
   openB.addEventListener('click', () => toggle(sec.hidden));
   document.getElementById('promoClose').addEventListener('click', () => toggle(false));
+  const offB = document.getElementById('promoOff'); let offTimer;
+  const resetOff = () => { clearTimeout(offTimer); offB.classList.remove('sure'); offB.textContent = 'отключить'; };
+  offB.addEventListener('click', async () => {
+    if (!offB.classList.contains('sure')) { offB.classList.add('sure'); offB.textContent = 'точно отключить?'; offTimer = setTimeout(resetOff, 5000); return; }
+    offB.disabled = true;
+    try { await api('/key', { method: 'DELETE' }); draw({ has_key: false, auto: false, state: {} }); toggle(false); } catch (e) { showErr(e.message); toggle(true); }
+    offB.disabled = false;
+  });
   function card(t) {
     kpi.hidden = false; const st = t.state || {};
     kv.classList.remove('bad', 'txt', 'ok');
@@ -1887,6 +1900,7 @@ const CHANGELOG = [
         return 'продлено ' + (k <= 0 ? 'сегодня' : k === 1 ? 'вчера' : String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0')); };
       ks.textContent = (t.auto ? ago(st.renewed_at) : 'автопродление выключено') + (st.products != null ? ` · ${st.products} ${pl(st.products)}` : ''); openB.dataset.label = 'настройки'; }
     openB.textContent = openB.dataset.label;
+    offB.hidden = !t.has_key; openB.hidden = t.has_key && !(st.error || st.expired); resetOff();
   }
   function draw(t) {
     card(t); showErr('');
@@ -1905,9 +1919,7 @@ const CHANGELOG = [
     const act = el('div', 'promo-actions');
     const now = el('button', 'cta', 'Продлить сейчас'); now.type = 'button';
     now.addEventListener('click', async () => { now.disabled = true; try { draw(await api('/renew', { method: 'POST' })); } catch (e) { showErr(e.message); } now.disabled = false; });
-    const del = el('button', 'linkbtn', 'Удалить ключ продления'); del.type = 'button';
-    del.addEventListener('click', async () => { try { await api('/key', { method: 'DELETE' }); draw({ has_key: false, auto: false, state: {} }); } catch (e) { showErr(e.message); } });
-    act.append(now, del); box.appendChild(act);
+    act.append(now); box.appendChild(act);
     if ((st.log || []).length) {
       const ul = el('ul', 'promo-log');
       st.log.slice(0, 5).forEach((x) => { const li = el('li', x.ok ? '' : 'no', `${when(x.at)} — ${x.text}`); ul.appendChild(li); });
