@@ -1917,7 +1917,7 @@ const CHANGELOG = [
     const key = document.getElementById('promoKey').value.trim();
     if (key.length < 10) { showErr('Вставьте API-ключ целиком.'); return; }
     const b = document.getElementById('promoKeyBtn'); b.disabled = true; showErr(''); b.textContent = 'Продлеваю…';
-    try { draw(await api('/key', { method: 'POST', body: JSON.stringify({ api_key: key }) })); document.getElementById('promoKey').value = ''; }
+    try { draw(await api('/key', { method: 'POST', body: JSON.stringify({ api_key: key }) })); document.getElementById('promoKey').value = ''; toggle(false); }
     catch (er) { showErr(er.message); }
     b.disabled = false; b.textContent = 'Сохранить и продлить';
   });
